@@ -62,27 +62,35 @@
         note: 'Which room wore it best? One vote each, and not for your own room.' }
     ],
     days: [['mon', 'Mon 4'], ['tue', 'Tue 5'], ['wed', 'Wed 6'], ['thu', 'Thu 7'], ['fri', 'Fri 8'], ['sat', 'Sat 9']],
+    // The programme from "MIM28 Ski Trip - Timetable" (30 Nov 2026), participant version: the
+    // organisers' internal notes are left out. The live site reads the same list from the
+    // events table (supabase/programme_2027.sql); organisers edit it in the back office.
+    programme: '2026-11-30',
     schedule: {
-      mon: [['Evening', 'Bus leaves Fontainebleau', 'Parking de la Faisanderie. One suitcase and one small bag.']],
-      tue: [['07:00', 'Arrival in Les Menuires', 'Welcome breakfast. Bags go in the luggage room.'],
-            ['Morning', 'Ski passes and gear', 'Collect your discount wristband.'],
-            ['Day', 'Free skiing', ''],
-            ['16:00', 'Apres-ski', 'Free beer and a DJ set.'],
-            ['17:00', 'Check-in', 'Apartments open.'],
-            ['Evening', 'Dinner in the apartments', 'Then a welcome drink.']],
-      wed: [['09:00', 'Free skiing', ''],
-            ['12:00', 'BBQ on the slopes', ''],
-            ['14:00', 'Apres-ski', ''],
-            ['Evening', 'Wine tasting', ''],
-            ['00:00', 'Costume night', 'Bring your costume.']],
+      mon: [['21:15', 'Bus leaves Fontainebleau', 'Parking de la Faisanderie, around 21:15: exact time shared closer to the date. One suitcase in the hold and one small bag on board.'],
+            ['—', 'Not on the bus?', 'Travel on your own and join us on Tuesday.']],
+      tue: [['07:00', 'Arrival in Les Menuires', 'Apartments open: check-in and room allocation.'],
+            ['09:00', 'Breakfast', 'Offered by Yoonly.'],
+            ['Morning', 'Ski passes and gear', 'Pick up your pass and gear and collect your discount wristband, then free skiing in Les Menuires! How passes and keys are handed out will be shared before the trip.'],
+            ['12:30', 'BBQ at 1850', 'Hot dogs, organised by Yoonly 1850.'],
+            ['16:00', 'Après-ski at 1850', 'DJ set.'],
+            ['Evening', 'Welcome drink at Jacks', '']],
+      wed: [['09:00', 'Free skiing', 'All day.'],
+            ['14:00', 'Après-ski at La Folie Douce', 'Leave before 16:00.'],
+            ['Evening', 'Pregame: wine tasting night', 'Details to follow.'],
+            ['00:00', 'Costume night at Le Leeberty', 'Bring your costume. Discount with your wristband.']],
       thu: [['09:00', 'Ski in costume', ''],
-            ['Afternoon', 'Group photo', 'Results of the best-costume vote.'],
-            ['15:00', 'Apres-ski', ''],
-            ['00:00', 'Club night', 'With organised games.']],
+            ['12:00', 'BBQ at Sunny + group photo', 'Sign-up link (paid) sent about 5 days before. Intermediate level needed: the way back is a blue run.'],
+            ['16:00', 'Après-ski at 1850', 'Until 19:00, with our DJs.'],
+            ['Evening', 'Raclette at Les Mouflons', 'Sign-up link sent about 5 days before (raclette + charcuterie).'],
+            ['Pregame', 'Beers and ciders offered', 'How much your room gets depends on its ranking in the game.'],
+            ['00:00', 'Clubbing at Le Leeberty', '']],
       fri: [['All day', 'Free day', ''],
-            ['00:00', 'Neon party', 'Bring something neon.']],
-      sat: [['08:00', 'Check-out', 'Until 10:00. Leave the apartment clean.'],
-            ['Daytime', 'Bus back to Fontainebleau', 'Arriving in the evening.']]
+            ['Lunch', 'La Folie Douce', 'Lunch and afternoon. Leave before 16:00, and safety first!'],
+            ['18:00', 'Clean your apartment', 'To get the deposit back: surfaces wiped, dishes clean, windows OK, floors spotless, bathroom and toilets tidy. A surprise if every apartment passes!']],
+      sat: [['08:00', 'Check-out', 'Until 10:00. Leave the apartment clean; bags go in the luggage room.'],
+            ['Morning', 'Optional 5th ski day', 'You can shower at the spa before leaving.'],
+            ['18:00', 'Bus back to Fontainebleau', 'Arriving late in the evening. Exact time shared closer to the date.']]
     }
   };
 })();

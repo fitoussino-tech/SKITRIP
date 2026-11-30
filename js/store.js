@@ -594,7 +594,7 @@
         challenges: SEED.challenges.map(function (c, i) {
           return { id: c.id, day: c.day, kind: c.kind, title: c.title, desc: c.desc, points: c.points, closes: c.closes || '', unit: c.unit || '', prize: c.prize || '', position: (i + 1) * 10 };
         }),
-        settings: { today: 'auto', message: SEED.message, epoch: 1 },
+        settings: { today: 'auto', message: SEED.message, epoch: 1, programme: SEED.programme },
         photos: {}
       };
     }
@@ -620,6 +620,9 @@
       voterId: function () { return VOTER; },
       init: function () {
         var d = read() || fresh();
+        if (d.settings.programme !== SEED.programme) {        // a newer timetable was published: replace the saved one
+          d.events = fresh().events; d.settings.programme = SEED.programme;
+        }
         var patch = adopt(d);
         patch.ready = true;
         patch.admin = { status: 'in', email: 'demo' };
