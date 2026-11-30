@@ -65,7 +65,7 @@
     // The programme from "MIM28 Ski Trip - Timetable" (30 Nov 2026), participant version: the
     // organisers' internal notes are left out. The live site reads the same list from the
     // events table (supabase/programme_2027.sql); organisers edit it in the back office.
-    programme: '2026-11-30',
+    programme: '2026-11-30b',
     schedule: {
       mon: [['21:15', 'Bus leaves Fontainebleau', 'Parking de la Faisanderie, around 21:15: exact time shared closer to the date. One suitcase in the hold and one small bag on board.'],
             ['—', 'Not on the bus?', 'Travel on your own and join us on Tuesday.']],
@@ -90,7 +90,7 @@
             ['18:00', 'Clean your apartment', 'To get the deposit back: surfaces wiped, dishes clean, windows OK, floors spotless, bathroom and toilets tidy. A surprise if every apartment passes!']],
       sat: [['08:00', 'Check-out', 'Until 10:00. Leave the apartment clean; bags go in the luggage room.'],
             ['Morning', 'Optional 5th ski day', 'You can shower at the spa before leaving.'],
-            ['18:00', 'Bus back to Fontainebleau', 'Arriving late in the evening. Exact time shared closer to the date.']]
+            ['TBD', 'Bus back to Fontainebleau', 'Departure time to be confirmed. Arriving in Fontainebleau in the evening.']]
     }
   };
 })();

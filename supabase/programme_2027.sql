@@ -1,5 +1,5 @@
 -- ====================================================================
--- MIM28 Ski Trip — the programme, from "MIM28 Ski Trip - Timetable" (2026-11-30)
+-- MIM28 Ski Trip — the programme, from "MIM28 Ski Trip - Timetable" (2026-11-30b)
 -- Participant version: the organisers' internal notes are left out.
 --
 -- Replaces everything on the Schedule tab. Run it once in Supabase: SQL Editor -> New query
@@ -32,5 +32,5 @@ insert into events (day, time, title, detail, position) values
   ('fri', '18:00', 'Clean your apartment', 'To get the deposit back: surfaces wiped, dishes clean, windows OK, floors spotless, bathroom and toilets tidy. A surprise if every apartment passes!', 30),
   ('sat', '08:00', 'Check-out', 'Until 10:00. Leave the apartment clean; bags go in the luggage room.', 10),
   ('sat', 'Morning', 'Optional 5th ski day', 'You can shower at the spa before leaving.', 20),
-  ('sat', '18:00', 'Bus back to Fontainebleau', 'Arriving late in the evening. Exact time shared closer to the date.', 30);
+  ('sat', 'TBD', 'Bus back to Fontainebleau', 'Departure time to be confirmed. Arriving in Fontainebleau in the evening.', 30);
 commit;
