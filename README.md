@@ -64,3 +64,7 @@ There is no build step: plain HTML, CSS and JavaScript.
 - Rooms, room codes and member names are still defined in `js/seed.js` (demo names).
 - Bingo squares and votes are defined in `js/seed.js`, not editable in the back office.
 - Photos are stored in a database table. Moving them to Supabase Storage is a later step.
+
+## Publishing an update
+
+Every script and stylesheet in `index.html` and `admin.html` ends in `?v=<date>`. When you change any file in `js/` or `css/`, change that date everywhere (search for `?v=`) so phones fetch the new files at once instead of mixing old and new ones from their cache.
