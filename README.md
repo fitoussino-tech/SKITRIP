@@ -68,3 +68,12 @@ There is no build step: plain HTML, CSS and JavaScript.
 ## Publishing an update
 
 Every script and stylesheet in `index.html` and `admin.html` ends in `?v=<date>`. When you change any file in `js/` or `css/`, change that date everywhere (search for `?v=`) so phones fetch the new files at once instead of mixing old and new ones from their cache.
+
+## Organiser password (back office)
+
+The back office opens with one shared password: no accounts. It is stored only as a hash in the database (`supabase/schema_v6_organiser_password.sql`).
+
+- **Set it (or reset it if nobody remembers it):** Supabase → SQL Editor → New query, then run
+  `select set_organiser_password('your new password');` (10 characters or more). This signs every browser out.
+- **Change it from the back office:** Settings → Organiser password. Other browsers are signed out.
+- **Add an organiser:** share the password. A browser stays signed in for 30 days.

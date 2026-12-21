@@ -13,7 +13,25 @@
   }
 
   window.SupabaseBackend = function (ctx) {
-    var db = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
+    // The back office's organiser pass (from organiser_login) rides along with every request,
+    // as the header x-organiser-pass; the database's is_admin() checks it (schema_v6).
+    var PASS_KEY = 'mim28-organiser-pass', organiserPass = null;
+    try { organiserPass = localStorage.getItem(PASS_KEY); } catch (e) {}
+    function savePass(p) { organiserPass = p || null; try { if (p) localStorage.setItem(PASS_KEY, p); else localStorage.removeItem(PASS_KEY); } catch (e) {} }
+    var db = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+      global: {
+        fetch: function (input, init) {
+          if (organiserPass) {
+            init = Object.assign({}, init || {});
+            var h = new Headers(init.headers || (input && input.headers) || {});
+            h.set('x-organiser-pass', organiserPass);
+            init.headers = h;
+          }
+          return fetch(input, init);
+        }
+      }
+    });
     var st = ctx.state;
     var EPOCH_KEY = 'mim28-epoch-v1', DEVICE_KEY = 'mim28-device-v1';
 
@@ -141,16 +159,15 @@
     }
 
 
-    // ---------- organiser session ----------
-    // Opened from a "reset your password" email: the organiser chooses a new password first.
-    var recovering = /type=recovery/.test(location.hash + location.search);
-    function setAdmin(status, email) { ctx.set({ admin: { status: status, email: email || '' } }, 'admin'); }
-    function checkAdmin(session) {
-      if (!session || !session.user) { setAdmin(recovering ? 'link-expired' : 'out'); return Promise.resolve(false); }
-      if (recovering) { setAdmin('recovery', session.user.email); return Promise.resolve(false); }
+    // ---------- organiser session: one shared password, no accounts ----------
+    function setAdmin(status) { ctx.set({ admin: { status: status, email: '' } }, 'admin'); }
+    function checkAdmin() {
+      if (!organiserPass) { setAdmin('out'); return Promise.resolve(false); }
       return db.rpc('is_admin').then(function (res) {
-        var yes = !res.error && res.data === true;
-        setAdmin(yes ? 'in' : 'denied', session.user.email);
+        if (res.error) { setAdmin('out'); return false; }                 // offline: ask again later
+        var yes = res.data === true;
+        if (!yes) savePass(null);                                       // expired, or the password was changed
+        setAdmin(yes ? 'in' : 'out');
         if (yes) refresh(['teams']).catch(function () {});   // organisers also get the room codes
         return yes;
       });
@@ -179,13 +196,7 @@
           if (document.visibilityState === 'visible') refresh(tables).catch(function () {});
         });
 
-        db.auth.getSession().then(function (res) { return checkAdmin(res.data && res.data.session); })
-          .catch(function () { setAdmin('out'); });
-        db.auth.onAuthStateChange(function (event, session) {
-          // never call Supabase from inside this callback: defer it
-          if (event === 'SIGNED_OUT') setTimeout(function () { setAdmin('out'); }, 0);
-          if (event === 'PASSWORD_RECOVERY') { recovering = true; setTimeout(function () { setAdmin('recovery', session && session.user ? session.user.email : ''); }, 0); }
-        });
+        checkAdmin().catch(function () { setAdmin('out'); });
       },
 
       // ---------- players ----------
@@ -241,28 +252,19 @@
       },
 
       // ---------- organisers ----------
-      adminLogin: function (email, password) {
-        return db.auth.signInWithPassword({ email: email, password: password }).then(function (res) {
-          if (res.error) throw res.error;
-          return checkAdmin(res.data.session);
+      adminLogin: function (password) {
+        return db.rpc('organiser_login', { p_password: password }).then(data).then(function (pass) {
+          if (!pass) throw new Error('Wrong password.');
+          savePass(pass);
+          return checkAdmin();
         });
       },
-      adminLogout: function () { return db.auth.signOut().then(function () { setAdmin('out'); return true; }); },
-      // email a link to choose a new password; it comes back to this page
-      adminResetPassword: function (email) {
-        return db.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname }).then(function (res) {
-          if (res.error) throw res.error;
-          return true;
-        });
+      adminLogout: function () {
+        var done = function () { savePass(null); setAdmin('out'); return true; };
+        return db.rpc('organiser_logout').then(done, done);
       },
-      // after opening that link: save the new password, then carry on as a normal sign-in
-      adminSetPassword: function (password) {
-        return db.auth.updateUser({ password: password }).then(function (res) {
-          if (res.error) throw res.error;
-          recovering = false;
-          try { history.replaceState(null, '', location.pathname + '#overview'); } catch (e) {}
-          return db.auth.getSession().then(function (r) { return checkAdmin(r.data && r.data.session); });
-        });
+      adminChangePassword: function (password) {
+        return db.rpc('change_organiser_password', { p_password: password }).then(data).then(function () { return true; });
       },
 
       approve: function (id, awards) {

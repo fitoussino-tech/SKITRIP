@@ -10,9 +10,12 @@
   var pool = ['Lea', 'Marco', 'Sofia', 'Jonas', 'Ines', 'Hugo', 'Mia', 'Arthur', 'Chloe', 'Lucas',
     'Emma', 'Paul', 'Nina', 'Tom', 'Jade', 'Louis', 'Sara', 'Max', 'Zoe', 'Adam',
     'Lina', 'Noe', 'Eva', 'Leo', 'Alma', 'Sam', 'Rose', 'Theo', 'Anna', 'Milo'];
+  // team colours: the first 20 are the rooms' starting colours, the rest more choice when naming a team
   var palette = ['#FF5C7A', '#FF8A3D', '#FFC933', '#3DBE6B', '#2BD4C4', '#4DA3FF', '#8B7BFF', '#E05CFF',
     '#FF7AC8', '#B6E33A', '#00B8D9', '#FFA8A8', '#C9A0FF', '#7FE0A2', '#FFD98A',
-    '#FFFFFF', '#9AA7FF', '#FF6B4A', '#5CE1E6', '#D4FF6A'];
+    '#FFFFFF', '#9AA7FF', '#FF6B4A', '#5CE1E6', '#D4FF6A',
+    '#E63946', '#FF006E', '#FB5607', '#FFBE0B', '#8AC926', '#06D6A0', '#118AB2', '#3A86FF',
+    '#6A4C93', '#9B5DE5', '#F15BB5', '#00F5D4', '#A47148', '#C0C0C0', '#2B2D42', '#FFD6A5'];
 
   var teams = teamNames.map(function (name, i) {
     var members = [];

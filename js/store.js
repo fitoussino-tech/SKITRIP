@@ -473,10 +473,9 @@
     // =================== organisers (js/admin.js) ===================
     admin: {
       session: function () { return state.admin; },
-      login: function (email, password) { return backend.adminLogin(email, password); },
+      login: function (password) { return backend.adminLogin(password); },
       logout: function () { return backend.adminLogout(); },
-      resetPassword: function (email) { return backend.adminResetPassword(email); },
-      setPassword: function (password) { return backend.adminSetPassword(password); }
+      changePassword: function (password) { return backend.adminChangePassword(password); }
     },
     // every proof, decorated for display. filter: { status, teamId, ref } (ref = 'challenge:c1' | 'bingo')
     proofs: function (filter) {
@@ -672,8 +671,7 @@
 
       adminLogin: function () { return Promise.resolve(true); },
       adminLogout: function () { return Promise.resolve(true); },
-      adminResetPassword: function () { return Promise.resolve(true); },
-      adminSetPassword: function () { return Promise.resolve(true); },
+      adminChangePassword: function () { return Promise.resolve(true); },
       approve: function (id, awards) {
         var s = byId(st.submissions, id);
         if (!s || s.status !== 'pending') return Promise.resolve(false);
