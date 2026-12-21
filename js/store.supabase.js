@@ -53,15 +53,18 @@
 
     // ---------- loaders: each returns the part of the state it refreshes ----------
     var load = {
+      // The rooms and who is in them come from the database (loaded by the organisers).
+      // Codes are not readable here; organisers get them through room_codes().
       teams: function () {
-        return db.from('teams').select('*').then(data).then(function (rows) {
-          var byId = {}; rows.forEach(function (r) { byId[r.id] = r; });
-          // the list of rooms (and their order) comes from js/seed.js; the database adds what players chose
-          return { teams: SEED.teams.map(function (seed) {
-            var r = byId[seed.id] || {};
-            return { id: seed.id, code: r.code || seed.code, room: r.room || seed.room,
-              members: Array.isArray(r.members) ? r.members : seed.members,
-              name: r.name ? text(r.name, 40) : null, color: safeColor(r.color) || seed.color, avatar: safePhoto(r.avatar) };
+        var codes = ctx.state.admin.status === 'in'
+          ? db.rpc('room_codes').then(data).catch(function () { return []; }) : Promise.resolve([]);
+        return Promise.all([db.from('teams').select('id, room, members, name, color, avatar').then(data), codes]).then(function (res) {
+          var code = {}; (res[1] || []).forEach(function (r) { code[r.team_id] = r.code; });
+          var rows = res[0].slice().sort(function (a, b) { return (+String(a.id).replace(/\D/g, '') || 0) - (+String(b.id).replace(/\D/g, '') || 0); });
+          return { teams: rows.map(function (r, i) {
+            return { id: r.id, code: code[r.id] || '', room: text(r.room, 40),
+              members: Array.isArray(r.members) ? r.members.map(function (m) { return text(m, 60); }) : [],
+              name: r.name ? text(r.name, 40) : null, color: safeColor(r.color) || SEED.palette[i % SEED.palette.length], avatar: safePhoto(r.avatar) };
           }) };
         });
       },
@@ -137,14 +140,6 @@
       timers[name] = setTimeout(function () { refresh([name]).catch(function (e) { console.error('[store] reload ' + name, e); }); }, 150);
     }
 
-    // Create the rooms the first time the app runs against an empty project.
-    // Existing rows are left alone, so nothing a team chose is ever overwritten.
-    function seedTeams() {
-      var rows = SEED.teams.map(function (t) { return { id: t.id, code: t.code, room: t.room, members: t.members, name: null, color: t.color }; });
-      return db.from('teams').upsert(rows, { onConflict: 'id', ignoreDuplicates: true }).then(function (res) {
-        if (res.error) console.warn('[store] could not create the rooms', res.error);
-      });
-    }
 
     // ---------- organiser session ----------
     function setAdmin(status, email) { ctx.set({ admin: { status: status, email: email || '' } }, 'admin'); }
@@ -153,6 +148,7 @@
       return db.rpc('is_admin').then(function (res) {
         var yes = !res.error && res.data === true;
         setAdmin(yes ? 'in' : 'denied', session.user.email);
+        if (yes) refresh(['teams']).catch(function () {});   // organisers also get the room codes
         return yes;
       });
     }
@@ -161,8 +157,7 @@
       voterId: function () { return VOTER; },
 
       init: function () {
-        seedTeams()
-          .then(function () { return refresh(tables); })
+        refresh(tables)
           .then(function () { ctx.set({ ready: true }, 'ready'); })
           .catch(function (e) {
             console.error('[store] first load failed', e);
@@ -193,7 +188,15 @@
       seen: function (teamId, name) {
         return db.rpc('player_seen', { p_team: teamId, p_name: name }).then(data);
       },
-      updateTeam: function (teamId, patch) {
+      findRoom: function (code) {
+        return db.rpc('room_for_code', { p_code: code }).then(data);
+      },
+      // a room changes its own name / colour / photo: the database checks the room code
+      updateTeam: function (teamId, patch, code) {
+        return db.rpc('update_team', { p_team: teamId, p_code: code || '', p_patch: patch }).then(data).then(function () { return refresh(['teams']); });
+      },
+      // organisers (back office): any room, checked by the database's organiser rule
+      adminUpdateTeam: function (teamId, patch) {
         return db.from('teams').update(patch).eq('id', teamId).then(data).then(function () { return refresh(['teams']); });
       },
       submit: function (tmp, photo) {

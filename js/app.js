@@ -8,7 +8,7 @@
   };
   var app = $('#app'), tabsEl = $('#tabs'), sheetEl = $('#sheet'), toastEl = $('#toast');
   var TABS = ['today', 'feed', 'mountain', 'team', 'schedule'];
-  var join = { step: 'code', teamId: null, error: '' };   // state of the join flow
+  var join = { step: 'code', teamId: null, code: '', error: '' };   // state of the join flow
   var schedDay = null;                                     // day shown in the programme (null = today)
   var draft = null;                                        // submission being prepared in the sheet
   var pickedColor = null;
@@ -52,8 +52,8 @@
         '<button class="link" data-act="join-back">Not my room</button></section>';
     }
     return '<section class="join"><div class="hero">' + Mascot.svg('wave') + '</div>' +
-      '<h1>MIM28 Ski Trip</h1><p class="lead">Fifteen rooms. One summit. Enter your room code to start climbing.</p>' +
-      '<form data-form="join"><input id="code" class="field big" inputmode="text" autocomplete="off" autocapitalize="characters" maxlength="6" placeholder="ROOM CODE" aria-label="Room code">' +
+      '<h1>MIM28 Ski Trip</h1><p class="lead">' + (Store.teams().length ? Store.teams().length + ' rooms. ' : '') + 'One summit. Enter your room code to start climbing.</p>' +
+      '<form data-form="join"><input id="code" class="field big" inputmode="text" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="characters" maxlength="14" placeholder="ROOM CODE" aria-label="Room code">' +
       '<p class="error" id="join-error">' + esc(join.error) + '</p>' +
       '<button class="btn" type="submit">Join my room</button></form>' +
       (Store.demo ? '<p class="hint">' + (window.STORE_OFFLINE ? 'The server could not be reached, so this is the offline demo. ' : 'Demo: ') + 'use the code <b>DEMO</b></p>' : '') +
@@ -419,10 +419,10 @@
   }
 
   // ---------- Events ----------
-  function resetJoin() { join = { step: 'code', teamId: null, error: '' }; }
+  function resetJoin() { join = { step: 'code', teamId: null, code: '', error: '' }; }
   var actions = {
     'join-back': function () { resetJoin(); render(); },
-    'pick-name': function (el) { Store.signIn(join.teamId, el.getAttribute('data-name')); location.hash = 'today'; },
+    'pick-name': function (el) { Store.signIn(join.teamId, el.getAttribute('data-name'), join.code); location.hash = 'today'; },
     'pick-color': function (el) {
       pickedColor = el.getAttribute('data-color');
       Array.prototype.forEach.call(document.querySelectorAll('.swatch'), function (s) { s.classList.toggle('on', s === el); });
@@ -482,9 +482,21 @@
     e.preventDefault();
     var kind = e.target.getAttribute('data-form');
     if (kind === 'join') {
-      var room = Store.findRoom($('#code').value);
-      if (!room) { join.error = 'No room has that code. Check it with your roommates.'; $('#join-error').textContent = join.error; return; }
-      join = { step: 'name', teamId: room.id, error: '' }; render();
+      var typed = $('#code').value.replace(/\s+/g, '').toUpperCase(), btn = e.target.querySelector('button[type=submit]');
+      if (!typed) return;
+      btn.disabled = true; btn.textContent = 'Checking…';
+      // the code is checked by the database (codes are secret), so this takes a moment
+      Store.findRoom(typed).then(function (room) {
+        if (join.step !== 'code') return;
+        if (!room) {
+          btn.disabled = false; btn.textContent = 'Join my room';
+          join.error = 'No room has that code. Check it with your roommates.'; $('#join-error').textContent = join.error; return;
+        }
+        join = { step: 'name', teamId: room.id, code: typed, error: '' }; render();
+      }, function () {
+        btn.disabled = false; btn.textContent = 'Join my room';
+        join.error = 'Could not check the code. Are you online? Try again.'; $('#join-error').textContent = join.error;
+      });
     } else if (kind === 'team') {
       var name = $('#team-name').value.trim();
       if (name.length < 2) { $('#team-error').textContent = 'Give your team a name first.'; return; }

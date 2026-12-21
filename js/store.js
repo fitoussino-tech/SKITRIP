@@ -14,8 +14,8 @@
 
   var state = {
     ready: false,
-    me: readJSON(ME_KEY),              // { teamId, name } - this device only
-    teams: clone(SEED.teams),          // { id, code, room, members, name, color, avatar }
+    me: readJSON(ME_KEY),              // { teamId, name, code } - this device only
+    teams: window.SupabaseBackend ? [] : clone(SEED.teams),   // { id, room, members, name, color, avatar } (+ code: demo / organisers)
     ledger: [],                        // { id, teamId, label, points, submissionId, at }
     submissions: [],                   // { id, teamId, kind, refId, value, status, by, note, at }
     ballots: [],                       // { voteId, voterId, teamId }
@@ -346,8 +346,9 @@
     // --- who am I
     me: function () { return state.me; },
     myTeam: function () { return state.me ? team(state.me.teamId) : null; },
-    signIn: function (teamId, name) {
-      state.me = { teamId: teamId, name: name }; writeJSON(ME_KEY, state.me); seen = null; watchMine();
+    // code: the room code they typed (needed later to rename the room or change its photo)
+    signIn: function (teamId, name, code) {
+      state.me = { teamId: teamId, name: name, code: code || '' }; writeJSON(ME_KEY, state.me); seen = null; watchMine();
       emit({ type: 'me' });
       backend.seen(teamId, name).catch(fail('Could not register you'));
     },
@@ -357,10 +358,11 @@
     team: team,
     teams: function () { return state.teams; },
     displayName: displayName,
+    // Resolves to the room with that code, or null. The real site asks the database (codes are secret).
     findRoom: function (code) {
-      code = String(code || '').trim().toUpperCase();
-      for (var i = 0; i < state.teams.length; i++) if (state.teams[i].code === code) return state.teams[i];
-      return null;
+      code = String(code || '').replace(/\s+/g, '').toUpperCase();
+      if (!code) return Promise.resolve(null);
+      return backend.findRoom(code).then(function (id) { return id ? team(id) : null; });
     },
     usedColors: function () {
       var mine = state.me && state.me.teamId;
@@ -369,12 +371,12 @@
     nameTeam: function (name, color) {
       var t = this.myTeam(); if (!t) return;
       t.name = name; t.color = color; emit({ type: 'teams' });
-      backend.updateTeam(t.id, { name: name, color: color }).catch(fail('Could not save the team name'));
+      backend.updateTeam(t.id, { name: name, color: color }, state.me.code).catch(fail('Could not save the team name'));
     },
     setAvatar: function (dataUrl) {
       var t = this.myTeam(); if (!t) return;
       t.avatar = dataUrl; emit({ type: 'teams' });
-      backend.updateTeam(t.id, { avatar: dataUrl }).catch(fail('Could not save the team photo'));
+      backend.updateTeam(t.id, { avatar: dataUrl }, state.me.code).catch(fail('Could not save the team photo'));
     },
     players: function (teamId) { return state.players.filter(function (p) { return !teamId || p.teamId === teamId; }); },
     hasJoined: function (teamId, name) {
@@ -549,7 +551,7 @@
     },
     setSetting: function (key, value) { return backend.setSetting(key, value).catch(fail('Could not save the setting')); },
     // clear a team's chosen name and photo (moderation)
-    resetTeam: function (teamId) { return backend.updateTeam(teamId, { name: null, avatar: null }).catch(fail('Could not reset the team')); },
+    resetTeam: function (teamId) { return backend.adminUpdateTeam(teamId, { name: null, avatar: null }).catch(fail('Could not reset the team')); },
     // start again from zero: points, proofs, votes, players, team names and photos
     restart: function () { return backend.restart().catch(fail('Could not restart')); }
   };
@@ -639,6 +641,11 @@
         if (p) p.lastSeen = now(); else st.players.push({ teamId: teamId, name: name, joinedAt: now(), lastSeen: now() });
         return commit('players');
       },
+      findRoom: function (code) {
+        var t = st.teams.filter(function (x) { return x.code === code; })[0];
+        return Promise.resolve(t ? t.id : null);
+      },
+      adminUpdateTeam: function (teamId, patch) { return this.updateTeam(teamId, patch); },
       updateTeam: function (teamId, patch) {
         var t = byId(st.teams, teamId); for (var k in patch) t[k] = patch[k];
         return commit('teams');
