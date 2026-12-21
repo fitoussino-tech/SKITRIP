@@ -105,11 +105,18 @@
         (sub && sub.status === 'rejected' && sub.note ? '<p class="note">The jury says: ' + esc(sub.note) + '</p>' : '') +
         '<footer><span class="fine">' + (c.closes ? 'Closes ' + esc(c.closes) : '') + '</span>' + action + '</footer></article>';
     }).join('') || '<article class="card quiet"><h3>No challenges yet today</h3><p>The salamander is still thinking. Your bingo card is always open in the Team tab.</p></article>';
-    var votes = SEED.votes.filter(function (v) { return v.open; }).map(function (v) {
-      var b = Store.ballot(v.id);
-      return '<article class="card vote"><header><span class="tag">Vote</span></header><h3>' + esc(v.title) + '</h3><p>' + esc(v.note) + '</p>' +
-        '<footer>' + (b ? '<span class="chip ok">You voted for ' + esc(Store.displayName(Store.team(b))) + '</span>'
-          : '<span class="fine">Results at the reveal</span><button class="btn small" data-act="open-vote" data-id="' + v.id + '">Vote</button>') + '</footer></article>';
+    // a vote shows from a day before it opens until the evening after it closes
+    var votes = SEED.votes.map(function (v) {
+      var info = Store.voteInfo(v.id), t = Store.clock().getTime(), b = Store.ballot(v.id);
+      if (!info || info.opens - t > 864e5 || t - info.closes > 10 * 36e5 && info.state === 'closed') return '';
+      var when = info.state === 'soon' ? '<span class="fine">Opens ' + esc(whenText(info.opens)) + '</span>'
+        : info.state === 'open' ? '<span class="fine">Closes ' + esc(whenText(info.closes)) + '</span>'
+        : '<span class="fine">Voting closed. Results at the reveal.</span>';
+      var action = b ? '<span class="chip ok">You voted for ' + esc(Store.displayName(Store.team(b))) + '</span>'
+        : info.state === 'open' ? '<button class="btn small" data-act="open-vote" data-id="' + v.id + '">Vote</button>' : '';
+      return '<article class="card vote' + (info.state === 'open' ? '' : ' quiet') + '"><header><span class="tag">Vote</span>' +
+        (info.state === 'open' ? '<span class="pts">Open now</span>' : '') + '</header><h3>' + esc(v.title) + '</h3><p>' + esc(v.note) + '</p>' +
+        '<footer>' + when + action + '</footer></article>';
     }).join('');
     return '<section>' + outboxBanner() + '<div class="hello"><button class="mascot-btn" data-act="poke" aria-label="Poke the salamander">' + Mascot.svg('idle') + '</button>' +
       '<div class="bubble"><b>Hi ' + esc(me.name) + '!</b> ' + esc(Store.message()) + '</div></div>' +
@@ -268,7 +275,10 @@
     var t = Store.myTeam(); if (!t) return;
     pickedColor = t.color;
     openSheet('<h3>Your team</h3><p>Everyone sees the new name and colour straight away.</p>' +
-      '<form data-form="edit-team"><input id="edit-name" class="field" maxlength="24" placeholder="Team name" aria-label="Team name" value="' + esc(t.name || '') + '">' +
+      '<form data-form="edit-team">' +
+      (Store.needsCode() ? '<label class="fine" for="edit-code">Your room code (asked once on this phone, so only your room can rename it)</label>' +
+        '<input id="edit-code" class="field" autocomplete="off" autocorrect="off" spellcheck="false" autocapitalize="characters" maxlength="14" placeholder="ROOM CODE" aria-label="Room code">' : '') +
+      '<input id="edit-name" class="field" maxlength="24" placeholder="Team name" aria-label="Team name" value="' + esc(t.name || '') + '">' +
       colourPicker(t.color) + '<p class="error" id="edit-error"></p><button class="btn" type="submit">Save</button></form>');
   }
 
@@ -376,8 +386,20 @@
       (Store.demo ? '<button class="link" data-act="sample-photo">No photo handy? Use a sample</button>' : '') +
       '<p class="error" id="sub-error"></p><button class="btn" data-act="send-submit">Send to the jury</button>');
   }
+  // "Thursday 00:00" / "today at 14:00", in Paris time (where the trip is)
+  function whenText(d) {
+    var o = { timeZone: 'Europe/Paris' }, now = Store.clock(), fmt = function (x, opt) { return x.toLocaleString('en-GB', Object.assign({}, o, opt)); };
+    var ymd = function (x) { return fmt(x, { year: 'numeric', month: 'numeric', day: 'numeric' }); };
+    var time = fmt(d, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    if (time === '00:00') {                                  // midnight belongs to the evening before
+      var eve = new Date(d.getTime() - 60000);
+      return ymd(eve) === ymd(now) ? 'tonight at midnight' : fmt(eve, { weekday: 'long' }) + ' night at midnight';
+    }
+    return (ymd(d) === ymd(now) ? 'today' : fmt(d, { weekday: 'long', day: 'numeric', month: 'short' })) + ' at ' + time;
+  }
   function sheetVote(id) {
-    var v = SEED.votes.filter(function (x) { return x.id === id; })[0], mine = Store.me().teamId;
+    var v = SEED.votes.filter(function (x) { return x.id === id; })[0], mine = Store.me().teamId, info = Store.voteInfo(id);
+    if (!info || info.state !== 'open') { toast('<b>' + esc(v ? v.title : 'This vote') + '</b> is not open right now.', 'idle'); return; }
     openSheet('<h3>' + esc(v.title) + '</h3><p>' + esc(v.note) + '</p><div class="vote-list">' +
       Store.teams().filter(function (t) { return t.id !== mine; }).map(function (t) {
         return '<button class="btn ghost" data-act="cast-vote" data-vote="' + v.id + '" data-id="' + t.id + '"><span class="dot" style="background:' + t.color + '"></span>' + esc(Store.displayName(t)) + '</button>';
@@ -545,6 +567,7 @@
       var t = Store.team(el.getAttribute('data-id'));
       closeSheet();
       if (Store.vote(el.getAttribute('data-vote'), t.id)) toast('<b>Vote counted</b> for ' + esc(Store.displayName(t)) + '.', 'wave');
+      else if (Store.voteInfo(el.getAttribute('data-vote')).state !== 'open') toast('<b>Too late:</b> this vote is closed.', 'idle');
     },
     'pick-day': function (el) { schedDay = el.getAttribute('data-day'); render(); },
     'mtn-zoom': function (el) { Mountain.zoom(el.getAttribute('data-z')); },
@@ -577,10 +600,19 @@
         join.error = 'Could not check the code. Are you online? Try again.'; $('#join-error').textContent = join.error;
       });
     } else if (kind === 'edit-team') {
-      var nn = $('#edit-name').value.trim();
+      var nn = $('#edit-name').value.trim(), codeEl = $('#edit-code'), colour = pickedColor, saveBtn = e.target.querySelector('button[type=submit]');
       if (nn.length < 2) { $('#edit-error').textContent = 'Give your team a name (2 letters or more).'; return; }
-      Store.nameTeam(nn, pickedColor); closeSheet();
-      toast('<b>' + esc(nn) + '</b>: saved for everyone.', 'celebrate');
+      var save = function () {
+        return Store.nameTeam(nn, colour).then(function (ok) { if (ok) toast('<b>' + esc(nn) + '</b>: saved for everyone.', 'celebrate'); });
+      };
+      if (!codeEl) { closeSheet(); save(); return; }
+      var typed = codeEl.value.replace(/\s+/g, '').toUpperCase();
+      if (!typed) { $('#edit-error').textContent = 'Type your room code first.'; return; }
+      saveBtn.disabled = true; saveBtn.textContent = 'Checking…';
+      Store.findRoom(typed).then(function (room) {
+        if (!room || room.id !== Store.me().teamId) { saveBtn.disabled = false; saveBtn.textContent = 'Save'; $('#edit-error').textContent = 'That is not your room\'s code.'; return; }
+        Store.rememberCode(typed); closeSheet(); save();
+      }, function () { saveBtn.disabled = false; saveBtn.textContent = 'Save'; $('#edit-error').textContent = 'Could not check the code. Are you online?'; });
     } else if (kind === 'team') {
       var name = $('#team-name').value.trim();
       if (name.length < 2) { $('#team-error').textContent = 'Give your team a name first.'; return; }
@@ -608,6 +640,7 @@
     // a smaller copy is the fallback if the upload fails
     if (e.target.id === 'team-photo' && e.target.files[0]) {
       var f = e.target.files[0];
+      if (Store.needsCode()) { e.target.value = ''; editTeamSheet(); toast('Type your <b>room code</b> once, then add the photo.', 'idle'); return; }
       toast('<b>Uploading</b> your team photo…', 'wave');
       shrink(f, 1000, function (d, blob) {
         if (!d) return;

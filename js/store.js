@@ -33,6 +33,22 @@
   }
   function byId(list, id) { for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i]; return null; }
   function emit(evt) { listeners.forEach(function (fn) { fn(evt || {}); }); }
+  // shows the change at once, puts it back if the database says no
+  function saveTeam(t, patch, what) {
+    if (!t) return Promise.resolve(false);
+    var before = {}; Object.keys(patch).forEach(function (k) { before[k] = t[k]; t[k] = patch[k]; });
+    emit({ type: 'teams' });
+    return backend.updateTeam(t.id, patch, state.me.code).then(function () { return true; }, function (err) {
+      Object.keys(before).forEach(function (k) { t[k] = before[k]; }); emit({ type: 'teams' });
+      if (/room code/i.test(err && err.message || '')) {
+        state.me.code = ''; writeJSON(ME_KEY, state.me);
+        emit({ type: 'error', message: what + ': this phone needs your room code again. Tap Rename and type it once.' });
+        return false;
+      }
+      return fail(what)(err);
+    });
+  }
+
   function fail(what) {
     return function (err) {
       console.error('[store] ' + what, err);
@@ -47,10 +63,25 @@
   function challenge(id) { return byId(state.challenges, id); }
   function bingoSquare(id) { return byId(SEED.bingo, id); }
 
+  // The phone's clock. ?now=2027-01-07T10:00 in the address previews another moment (for testing).
+  var NOW_OVERRIDE = (function () {
+    try { var m = /[?&]now=([^&#]+)/.exec(location.search), d = m ? new Date(decodeURIComponent(m[1].replace(/\+/g, '%2B'))) : null; return d && !isNaN(d) ? d : null; }
+    catch (e) { return null; }
+  })();
+  function clock() { return NOW_OVERRIDE ? new Date(NOW_OVERRIDE.getTime()) : new Date(); }
+
+  // A vote's window: the organisers' settings first ('votes'), else seed.js.
+  function voteInfo(id) {
+    var v = SEED.votes.filter(function (x) { return x.id === id; })[0]; if (!v) return null;
+    var w = (state.settings.votes && state.settings.votes[id]) || {};
+    var opens = new Date(w.opens || v.opens), closes = new Date(w.closes || v.closes), t = clock();
+    return { vote: v, opens: opens, closes: closes, state: t < opens ? 'soon' : t < closes ? 'open' : 'closed' };
+  }
+
   function today() {
     var s = state.settings.today;
     if (s && s !== 'auto' && SEED.dates[s]) return s;
-    var d = new Date(), pad = function (n) { return (n < 10 ? '0' : '') + n; };
+    var d = clock(), pad = function (n) { return (n < 10 ? '0' : '') + n; };
     var iso = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());   // the phone's own date
     for (var k in SEED.dates) if (SEED.dates[k] === iso) return k;
     return SEED.today;                 // before / after the trip: the first day with challenges
@@ -368,16 +399,15 @@
       var mine = state.me && state.me.teamId;
       return state.teams.filter(function (t) { return t.id !== mine; }).map(function (t) { return t.color; });
     },
-    nameTeam: function (name, color) {
-      var t = this.myTeam(); if (!t) return;
-      t.name = name; t.color = color; emit({ type: 'teams' });
-      backend.updateTeam(t.id, { name: name, color: color }, state.me.code).catch(fail('Could not save the team name'));
+    // Changes to a room are checked against its code. Phones that joined before codes were
+    // remembered have none: the app then asks for it once (needsCode) and keeps it (rememberCode).
+    needsCode: function () { return !!state.me && !state.me.code; },
+    rememberCode: function (code) {
+      if (!state.me) return;
+      state.me.code = String(code || '').replace(/\s+/g, '').toUpperCase(); writeJSON(ME_KEY, state.me);
     },
-    setAvatar: function (dataUrl) {
-      var t = this.myTeam(); if (!t) return;
-      t.avatar = dataUrl; emit({ type: 'teams' });
-      backend.updateTeam(t.id, { avatar: dataUrl }, state.me.code).catch(fail('Could not save the team photo'));
-    },
+    nameTeam: function (name, color) { return saveTeam(this.myTeam(), { name: name, color: color }, 'Could not save the team name'); },
+    setAvatar: function (dataUrl) { return saveTeam(this.myTeam(), { avatar: dataUrl }, 'Could not save the team photo'); },
     players: function (teamId) { return state.players.filter(function (p) { return !teamId || p.teamId === teamId; }); },
     hasJoined: function (teamId, name) {
       return state.players.some(function (p) { return p.teamId === teamId && p.name === name; });
@@ -451,8 +481,12 @@
       for (var i = 0; i < state.ballots.length; i++) if (state.ballots[i].voteId === voteId && state.ballots[i].voterId === v) return state.ballots[i].teamId;
       return null;
     },
+    // { vote, opens, closes, state: 'soon' | 'open' | 'closed' }
+    voteInfo: voteInfo,
+    clock: clock,
     vote: function (voteId, teamId) {
-      if (this.ballot(voteId) || teamId === state.me.teamId) return false;
+      var info = voteInfo(voteId);
+      if (!info || info.state !== 'open' || this.ballot(voteId) || teamId === state.me.teamId) return false;
       state.ballots.push({ voteId: voteId, voterId: backend.voterId(), teamId: teamId }); emit({ type: 'ballots' });
       backend.vote(voteId, teamId).catch(fail('Your vote could not be saved'));
       return true;

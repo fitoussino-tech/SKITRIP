@@ -220,8 +220,10 @@
     }).join('') || '<p class="fine">No race on ' + esc(dayLabel(d)) + '.</p>';
 
     var votes = SEED.votes.map(function (v) {
-      var t = Store.tally(v.id);
+      var t = Store.tally(v.id), info = Store.voteInfo(v.id);
+      var f = function (d) { return d.toLocaleString('en-GB', { timeZone: 'Europe/Paris', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }); };
       return '<div class="race"><h3>' + esc(v.title) + ' <span class="fine">' + plural(t.reduce(function (n, x) { return n + x.votes; }, 0), 'vote') + '</span></h3>' +
+        '<p class="fine">' + { soon: 'Not open yet', open: '<b>Open now</b>', closed: 'Closed' }[info.state] + ' · ' + esc(f(info.opens)) + ' → ' + esc(f(info.closes)) + ' (Paris time)</p>' +
         (t.length ? '<ul class="rows">' + t.map(function (x, i) {
           return '<li><span class="rank">' + (i + 1) + '</span>' + teamChip(x.team) + '<span class="grow"></span><b class="num">' + x.votes + '</b></li>';
         }).join('') + '</ul>' : '<p class="fine">No votes yet.</p>') + '</div>';

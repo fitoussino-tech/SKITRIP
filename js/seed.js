@@ -61,7 +61,9 @@
       'Recreate a famous painting on the slopes'
     ].map(function (text, i) { return { id: 'b' + (i + 1), text: text }; }),
     votes: [
-      { id: 'v1', title: 'Best costume', open: true,
+      // open from midnight between Wednesday's costume night and Thursday, until 14:00 Thursday (Paris time).
+      // The database enforces the same window (settings 'votes', schema_v7_vote_window.sql).
+      { id: 'v1', title: 'Best costume', opens: '2027-01-07T00:00:00+01:00', closes: '2027-01-07T14:00:00+01:00',
         note: 'Which room wore it best? One vote each, and not for your own room.' }
     ],
     days: [['mon', 'Mon 4'], ['tue', 'Tue 5'], ['wed', 'Wed 6'], ['thu', 'Thu 7'], ['fri', 'Fri 8'], ['sat', 'Sat 9']],
