@@ -18,6 +18,7 @@
     proofs: { status: 'pending', teamId: '', ref: '' },
     day: null,            // day shown in Challenges / Programme / Points (null = today)
     rejecting: null,      // proof id whose rejection note is open
+    raceLow: {},          // race id -> true when the lowest number wins (a time, say)
     confirm: null,        // key of the two-step button waiting for a second click
     editCh: null,         // challenge being edited ('new' = adding)
     editEv: null,         // programme line being edited
@@ -205,19 +206,64 @@
   }
 
   // ---------- points ----------
+  // One race: every room's result (approve or reject it here), then the podium chosen by hand.
+  var PLACES = ['1st', '2nd', '3rd'];
+  function raceBox(c) {
+    var low = !!ui.raceLow[c.id], unit = esc(c.unit || '');
+    var entries = Store.raceEntries(c.id).sort(function (a, b) {
+      var x = parseFloat(String(a.value).replace(',', '.')), y = parseFloat(String(b.value).replace(',', '.'));
+      if (isNaN(x)) return 1; if (isNaN(y)) return -1;
+      return low ? x - y : y - x;
+    });
+    var rows = entries.map(function (p) {
+      var act = p.status === 'pending'
+        ? (ui.rejecting === p.id
+          ? '<span class="sure"><input id="rj-note" class="field" maxlength="120" placeholder="Why? (optional)"><button class="btn small no" data-act="reject" data-id="' + esc(p.id) + '">Reject</button><button class="btn small quiet" data-act="cancel">Cancel</button></span>'
+          : '<button class="btn small ok" data-act="approve" data-id="' + esc(p.id) + '">Approve · +' + p.worth + '</button><button class="btn small quiet" data-act="reject-open" data-id="' + esc(p.id) + '">Reject</button>')
+        : '<span class="chip ' + (p.status === 'approved' ? 'ok' : 'no') + '">' + (p.status === 'approved' ? 'Approved' : 'Rejected') + '</span>' +
+          '<button class="btn small quiet" data-act="reopen" data-id="' + esc(p.id) + '">Undo</button>';
+      return '<li class="entry ' + p.status + '"><button class="shot mini" data-act="zoom" data-id="' + esc(p.id) + '" data-photo="' + esc(p.id) + '" aria-label="See the proof photo"></button>' +
+        teamChip(p.team) + '<span class="grow fine">by ' + esc(p.by || '?') + ' · ' + ago(p.at) + '</span>' +
+        '<b class="num">' + esc(p.value || '—') + ' ' + unit + '</b><span class="acts">' + act + '</span></li>';
+    }).join('');
+    var head = '<h3>' + esc(c.title) + ' <span class="fine">' + esc(dayLabel(c.day)) + (c.prize ? ' · ' + esc(c.prize) : '') + '</span></h3>' +
+      '<div class="seg-row"><span class="fine">Best result is the</span>' +
+      '<button class="seg' + (low ? '' : ' on') + '" data-act="race-order" data-id="' + esc(c.id) + '" data-low="0">highest number</button>' +
+      '<button class="seg' + (low ? ' on' : '') + '" data-act="race-order" data-id="' + esc(c.id) + '" data-low="1">lowest number</button></div>';
+    var list = rows ? '<ul class="rows race-entries">' + rows + '</ul>' : '<p class="fine">No room has sent a result yet.</p>';
+
+    var given = Store.podiumLines(c), podium;
+    if (given.length) {
+      podium = '<div class="podium done"><p><span class="chip ok">Podium awarded</span></p><ul class="rows">' + given.map(function (l, i) {
+        return '<li><span class="rank">' + PLACES[i] + '</span>' + teamChip(Store.team(l.teamId)) + '<span class="grow"></span><b class="num">+' + l.points + '</b></li>';
+      }).join('') + '</ul>' + sure('podium-undo-' + c.id, 'Take the podium back', 'Yes, remove these points', 'podium-undo', 'data-id="' + esc(c.id) + '"') + '</div>';
+    } else {
+      var ranked = Store.raceResults(c.id, low), pts = Store.podiumPoints(c);
+      if (!ranked.length) podium = '<p class="fine">Approve at least one result to give the podium.</p>';
+      else {
+        var opts = function (sel) {
+          return '<option value="">Nobody</option>' + ranked.map(function (r) {
+            return '<option value="' + r.team.id + '"' + (r.team.id === sel ? ' selected' : '') + '>' + esc(Store.displayName(r.team)) + ' · ' + r.value + ' ' + unit + '</option>';
+          }).join('');
+        };
+        // field ids carry the current ranking: when it changes (an approval, highest/lowest), the suggestion is fresh
+        var key = 'pd-' + c.id.replace(/[^A-Za-z0-9_-]/g, '') + '-' + (low ? 'l' : 'h') + ranked.map(function (r) { return r.team.id; }).join('');
+        podium = '<form class="podium" data-form="podium" data-id="' + esc(c.id) + '" data-key="' + key + '"><p class="fine">Suggested from the approved results; change the order or the points if you need to.</p>' +
+          PLACES.map(function (place, i) {
+            return '<div class="place"><span class="rank">' + place + '</span>' +
+              '<select id="' + key + '-' + i + '" class="field grow" aria-label="' + place + ' place">' + opts(ranked[i] ? ranked[i].team.id : '') + '</select>' +
+              '<input id="' + key + '-p' + i + '" class="field w90" type="number" step="1" min="0" value="' + pts[i] + '" aria-label="Points for ' + place + '"><span class="fine">pts</span></div>';
+          }).join('') +
+          '<p class="error" id="' + key + '-error"></p><button class="btn small" type="submit">Give these points</button></form>';
+      }
+    }
+    return '<div class="race">' + head + list + '<h4>Podium</h4>' + podium + '</div>';
+  }
+
   function viewPoints() {
     var d = day();
-    var races = Store.challenges(d).filter(function (c) { return c.kind === 'race'; }).map(function (c) {
-      var res = Store.raceResults(c.id), pts = Store.podiumPoints(c), done = Store.podiumAwarded(c);
-      var rows = res.map(function (r, i) {
-        return '<li><span class="rank">' + (i + 1) + '</span>' + teamChip(r.team) + '<span class="grow"></span><b class="num">' + r.value + ' ' + esc(c.unit) + '</b>' +
-          '<span class="fine w60">' + (i < 3 ? '+' + pts[i] : '') + '</span></li>';
-      }).join('');
-      return '<div class="race"><h3>' + esc(c.title) + ' <span class="fine">best approved number per room</span></h3>' +
-        (rows ? '<ul class="rows">' + rows + '</ul>' : '<p class="fine">No approved result yet. Approve the proofs first.</p>') +
-        (done ? '<p><span class="chip ok">Podium awarded</span></p>'
-          : (res.length ? '<button class="btn small" data-act="podium" data-id="' + esc(c.id) + '">Award the podium · ' + pts.slice(0, Math.min(3, res.length)).join(' / ') + '</button>' : '')) + '</div>';
-    }).join('') || '<p class="fine">No race on ' + esc(dayLabel(d)) + '.</p>';
+    var races = Store.challenges(d).filter(function (c) { return c.kind === 'race'; }).map(raceBox).join('') ||
+      '<p class="fine">No race on ' + esc(dayLabel(d)) + '.</p>';
 
     var votes = SEED.votes.map(function (v) {
       var t = Store.tally(v.id), info = Store.voteInfo(v.id);
@@ -400,6 +446,8 @@
     },
     'reopen': function (el) { Store.reopenSubmission(el.getAttribute('data-id')).then(function (ok) { if (ok) flash('Back in “To review”. Its points were removed.'); }); },
     'clear-team': function (el) { ui.confirm = null; Store.resetTeam(el.getAttribute('data-id')).then(function () { flash('Team name and photo cleared.'); }); },
+    'race-order': function (el) { ui.raceLow[el.getAttribute('data-id')] = el.getAttribute('data-low') === '1'; render(); },
+    'podium-undo': function (el) { ui.confirm = null; Store.undoPodium(el.getAttribute('data-id')).then(function (ok) { if (ok) flash('Podium taken back. You can give it again.'); }); },
     'podium': function (el) { el.disabled = true; Store.awardPodium(el.getAttribute('data-id')).then(function () { flash('Podium awarded.'); }); },
     'remove-line': function (el) { ui.confirm = null; Store.removeLedger(el.getAttribute('data-id')); },
     'new-ch': function () { ui.editCh = 'new'; clearInputs(['ch-title', 'ch-desc', 'ch-points', 'ch-closes', 'ch-unit', 'ch-prize']); ui.prefill['ch-kind'] = 'mission'; render(); $('#ch-title').focus(); },
@@ -449,6 +497,22 @@
       Store.admin.login($('#lg-pass').value).then(function () { ui.busy = false; render(); }, function (err) {
         var m = (err && err.message) || '';
         ui.busy = false; ui.loginError = /invalid login/i.test(m) ? 'Wrong password.' : (m || 'Could not sign in.'); render();
+      });
+    } else if (kind === 'podium') {
+      var cid = e.target.getAttribute('data-id'), key = e.target.getAttribute('data-key'), err = document.getElementById(key + '-error'), picks = [], used = {}, gap = false, bad = '';
+      [0, 1, 2].forEach(function (i) {
+        var tid = document.getElementById(key + '-' + i).value, pp = parseInt(document.getElementById(key + '-p' + i).value, 10);
+        if (!tid) { gap = true; return; }
+        if (gap) bad = 'Fill the places in order: no 3rd without a 2nd.';
+        else if (used[tid]) bad = 'The same room is chosen twice.';
+        else if (isNaN(pp) || pp < 0 || pp > 2000) bad = 'Points must be between 0 and 2000.';
+        used[tid] = true; picks.push({ teamId: tid, points: pp });
+      });
+      if (!picks.length) bad = 'Choose at least the winner.';
+      if (bad) { err.textContent = bad; return; }
+      e.target.querySelector('button[type=submit]').disabled = true;
+      Store.awardPodium(cid, picks).then(function (ok) {
+        if (ok) flash('Podium given: ' + picks.map(function (p, i) { return PLACES[i] + ' ' + Store.displayName(Store.team(p.teamId)) + ' +' + p.points; }).join(', ') + '.');
       });
     } else if (kind === 'award') {
       var team = val('aw-team'), label = val('aw-label'), pts = parseInt(val('aw-points'), 10);

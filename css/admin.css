@@ -218,3 +218,14 @@ body.deck-open { overflow: hidden; }
 /* password reset messages */
 .note-ok { margin: 14px 0; padding: 10px 14px; border-radius: 12px; background: rgba(61, 190, 107, .18); border: 2px solid #3DBE6B; color: #fff; }
 .gate .hint .link { background: none; border: 0; cursor: pointer; font: inherit; }
+
+/* race podiums */
+.race h4 { margin: 14px 0 6px; font-size: 15px; letter-spacing: .5px; text-transform: uppercase; opacity: .85; }
+.seg-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin: 4px 0 6px; }
+.race-entries .entry.rejected { opacity: .55; }
+.race-entries .acts { display: flex; gap: 6px; flex-wrap: wrap; }
+.shot.mini { flex: 0 0 56px; width: 56px; height: 56px; border-width: 2px; border-radius: 10px; }
+.shot.mini.missing::after { font-size: 10px; }
+.podium .place { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+.podium .place .rank { flex: 0 0 34px; font-weight: 800; }
+.podium .place select { min-width: 0; }

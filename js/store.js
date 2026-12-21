@@ -538,30 +538,49 @@
     removeLedger: function (id) { return backend.removeLedger(id).catch(fail('Could not remove the line')); },
     allLedger: function () { return state.ledger.slice().sort(newestFirst); },
 
-    // races: best approved number per team, highest first
-    raceResults: function (challengeId) {
+    // races: best approved number per team, highest first (lowFirst: smallest first, e.g. a time)
+    raceResults: function (challengeId, lowFirst) {
       var best = {};
       state.submissions.forEach(function (s) {
-        if (s.kind !== 'challenge' || s.refId !== challengeId || s.status !== 'approved') return;
-        var v = parseFloat(s.value);
-        if (!isNaN(v) && (!best[s.teamId] || v > best[s.teamId])) best[s.teamId] = v;
+        if (s.kind !== 'challenge' || s.refId !== challengeId || s.status !== 'approved' || !team(s.teamId)) return;
+        var v = parseFloat(String(s.value).replace(',', '.'));
+        if (!isNaN(v) && (best[s.teamId] == null || (lowFirst ? v < best[s.teamId] : v > best[s.teamId]))) best[s.teamId] = v;
       });
       return Object.keys(best).map(function (id) { return { team: team(id), value: best[id] }; })
-        .sort(function (a, b) { return b.value - a.value; });
+        .sort(function (a, b) { return lowFirst ? a.value - b.value : b.value - a.value; });
+    },
+    // every room's latest proof for a race, whatever its status (for the podium screen)
+    raceEntries: function (challengeId) {
+      var seen = {};
+      return this.proofs({ ref: 'challenge:' + challengeId }).filter(function (p) {
+        var k = p.team.id; if (seen[k]) return false; seen[k] = true; return true;
+      });
     },
     podiumPoints: function (c) { return [c.points, Math.round(c.points * 0.7), Math.round(c.points * 0.5)]; },
     podiumLabel: function (c, place) { return c.title + ' · ' + ['1st', '2nd', '3rd'][place] + ' place'; },
-    podiumAwarded: function (c) {
-      var self = this;
-      return state.ledger.some(function (l) { return l.label === self.podiumLabel(c, 0); });
+    // the podium lines already given for a race (empty if not awarded yet)
+    podiumLines: function (c) {
+      var labels = [0, 1, 2].map(function (i) { return this.podiumLabel(c, i); }, this);
+      return state.ledger.filter(function (l) { return labels.indexOf(l.label) >= 0; })
+        .sort(function (a, b) { return labels.indexOf(a.label) - labels.indexOf(b.label); });
     },
-    awardPodium: function (challengeId) {
+    podiumAwarded: function (c) { return this.podiumLines(c).length > 0; },
+    // picks: [{ teamId, points }] in podium order (1st, 2nd, 3rd); without picks, the best numbers win
+    awardPodium: function (challengeId, picks) {
       var c = challenge(challengeId), self = this;
       if (!c || this.podiumAwarded(c)) return Promise.resolve(false);
-      var pts = this.podiumPoints(c);
-      return Promise.all(this.raceResults(challengeId).slice(0, 3).map(function (r, i) {
-        return self.award(r.team.id, self.podiumLabel(c, i), pts[i]);
-      }));
+      if (!picks) {
+        var pts = this.podiumPoints(c);
+        picks = this.raceResults(challengeId).slice(0, 3).map(function (r, i) { return { teamId: r.team.id, points: pts[i] }; });
+      }
+      return Promise.all(picks.map(function (p, i) { return self.award(p.teamId, self.podiumLabel(c, i), p.points); }))
+        .then(function (r) { return r.every(function (x) { return x !== false; }); });
+    },
+    // take a podium back (to give it again differently)
+    undoPodium: function (challengeId) {
+      var c = challenge(challengeId); if (!c) return Promise.resolve(false);
+      return Promise.all(this.podiumLines(c).map(function (l) { return backend.removeLedger(l.id); }))
+        .then(function () { return true; }, fail('Could not take the podium back'));
     },
 
     saveChallenge: function (c) {
