@@ -59,16 +59,25 @@
       (Store.demo ? '<p class="hint">' + (window.STORE_OFFLINE ? 'The server could not be reached, so this is the offline demo. ' : 'Demo: ') + 'use the code <b>DEMO</b></p>' : '') +
       '<p class="hint org"><a class="link" href="admin.html">Organisers</a></p></section>';
   }
+  // the colours a room can pick: the palette minus what other rooms took, plus any colour at all
+  function colourPicker(current) {
+    var used = Store.usedColors().map(function (c) { return String(c).toUpperCase(); });
+    var free = SEED.palette.filter(function (c) { return used.indexOf(c.toUpperCase()) < 0 || c === current; });
+    if (current && free.indexOf(current) < 0) free.unshift(current);
+    if (!pickedColor) pickedColor = current || free[0];
+    var custom = free.indexOf(pickedColor) < 0;
+    return '<div class="swatches">' + free.map(function (c) {
+      return '<button type="button" class="swatch' + (c === pickedColor ? ' on' : '') + '" style="background:' + c + '" data-act="pick-color" data-color="' + c + '" aria-label="Colour ' + c + '"></button>';
+    }).join('') +
+      '<label class="swatch any' + (custom ? ' on' : '') + '" title="Any colour"' + (custom ? ' style="background:' + pickedColor + '"' : '') + '>' +
+      '<input type="color" id="any-color" value="' + (custom ? pickedColor : '#FF5C7A') + '" aria-label="Pick any colour"><span>+</span></label></div>';
+  }
   function viewNameTeam() {
-    var used = Store.usedColors();
-    var free = SEED.palette.filter(function (c) { return used.indexOf(c) < 0; });
-    if (!pickedColor || free.indexOf(pickedColor) < 0) pickedColor = free[0];
+    pickedColor = null;
     return '<section class="join"><div class="hero small">' + Mascot.svg('celebrate') + '</div>' +
       '<h1>You are first in!</h1><p class="lead">Name your team and choose your alpinist\'s colour. Choose well: your roommates are stuck with it.</p>' +
       '<form data-form="team"><input id="team-name" class="field" maxlength="24" placeholder="Team name" aria-label="Team name">' +
-      '<div class="swatches">' + free.map(function (c) {
-        return '<button type="button" class="swatch' + (c === pickedColor ? ' on' : '') + '" style="background:' + c + '" data-act="pick-color" data-color="' + c + '" aria-label="Colour ' + c + '"></button>';
-      }).join('') + '</div>' +
+      colourPicker(null) +
       '<p class="error" id="team-error"></p><button class="btn" type="submit">Start climbing</button></form>' +
       '<button class="link" data-act="sign-out">Not my room</button></section>';
   }
@@ -124,13 +133,9 @@
       return '<button class="sq ' + cls + '" ' + (open ? 'data-act="open-submit" data-kind="bingo" data-id="' + sq.id + '"' : 'disabled') + '>' +
         (sub && sub.status !== 'rejected' ? '<img alt="" data-photo="' + esc(sub.id) + '">' : '') + '<span>' + esc(sq.text) + '</span></button>';
     }).join('');
-    return '<section>' + outboxBanner() + '<div class="team-head" style="--team:' + team.color + '"><label class="badge edit' + (team.avatar ? ' has' : '') + '"' +
-      (team.avatar ? ' style="background-image:url(' + team.avatar + ')"' : '') + ' title="Change team photo">' +
-      (team.avatar ? '' : initial(team)) + '<input id="team-photo" type="file" accept="image/*"></label>' +
-      '<div><h2>' + esc(Store.displayName(team)) + '</h2><p class="fine">' + esc(team.room) + ' · ' + team.members.map(function (n) {
-        return n === me.name ? '<b>' + esc(n) + '</b>' : esc(n);
-      }).join(', ') + '</p></div>' +
-      '<div class="total"><b>' + Store.points(team.id) + '</b><span>pts · #' + rank + '</span></div></div>' +
+    return '<section>' + outboxBanner() + wallHero(team, { edit: true }) + memberChips(team) +
+      '<div class="visit"><h2>Visit the other rooms <span>tap one to see its wall</span></h2>' + roomsStrip(team.id) +
+      '<p class="fine"><a class="link" href="#room/' + team.id + '">See your wall as the others see it</a> · <button class="link" data-act="all-rooms">All rooms</button></p></div>' +
       '<h2>Bingo <span>' + SEED.bingoPoints + ' pts a square, +' + SEED.bingoLine + ' a line. Dashed = waiting for review, red = try again.</span></h2>' +
       '<div class="bingo">' + squares + '</div>' +
       '<h2>Points <span>most recent first</span></h2><ul class="ledger panel">' + ledgerRows(Store.ledger(team.id)) + '</ul>' +
@@ -166,54 +171,126 @@
     }).join('') + '</nav>';
   }
 
-  // ---------- A room's page: their bingo, the challenges they completed, every approved photo ----------
-  function viewRoom(id) {
-    var t = Store.team(id), me = Store.me(), mine = me.teamId === id;
-    var rank = 1;
-    Store.ranking().forEach(function (e, i) { if (e.team.id === id) rank = i + 1; });
+  // ---------- Walls: the shared header of a room (big photo, name, rank, score) ----------
+  function standing(id) {
+    var list = Store.ranking(), i = 0;
+    list.forEach(function (e, k) { if (e.team.id === id) i = k; });
+    return { rank: i + 1, of: list.length, points: list[i] ? list[i].points : 0, above: list[i - 1] || null, list: list };
+  }
+  function medal(rank) { return rank === 1 ? '1st' : rank === 2 ? '2nd' : rank === 3 ? '3rd' : '#' + rank; }
+  function wallHero(t, opts) {
+    var me = Store.me(), mine = me && me.teamId === t.id, st = standing(t.id);
+    var gap = st.above ? st.above.points - st.points : 0;
+    var chase = st.rank === 1 ? 'Leading the climb' : gap === 0 ? 'Level with ' + esc(Store.displayName(st.above.team)) : gap + ' pts behind ' + esc(Store.displayName(st.above.team));
+    var nav = '';
+    if (opts.nav) {                                       // previous / next room, in leaderboard order
+      var i = st.rank - 1, prev = st.list[(i - 1 + st.of) % st.of].team, next = st.list[(i + 1) % st.of].team;
+      nav = '<div class="wall-nav"><button class="wall-arrow" data-act="team-info" data-id="' + prev.id + '" aria-label="Previous room: ' + esc(Store.displayName(prev)) + '">‹</button>' +
+        '<button class="wall-all" data-act="all-rooms">All ' + st.of + ' rooms</button>' +
+        '<button class="wall-arrow" data-act="team-info" data-id="' + next.id + '" aria-label="Next room: ' + esc(Store.displayName(next)) + '">›</button></div>';
+    }
+    return '<header class="wall-hero" style="--team:' + t.color + '">' +
+      '<div class="wall-cover' + (t.avatar ? ' has' : '') + '"' + (t.avatar ? ' style="background-image:url(' + t.avatar + ')"' : '') + '>' +
+        (t.avatar ? '' : '<span class="wall-ini">' + initial(t) + '</span>') +
+        '<span class="wall-rank r' + Math.min(st.rank, 4) + '">' + medal(st.rank) + '</span>' +
+        (opts.edit ? '<label class="wall-btn">' + (t.avatar ? 'Change photo' : 'Add a team photo') + '<input id="team-photo" type="file" accept="image/*"></label>' : '') +
+        '<div class="wall-title"><h1>' + esc(Store.displayName(t)) + (mine ? ' <span class="you">you</span>' : '') + '</h1>' +
+          '<p>' + esc(t.room) + (t.name ? '' : ' · no team name yet') + '</p></div>' +
+        '<div class="wall-score"><b>' + st.points + '</b><span>pts</span></div>' +
+      '</div>' +
+      '<div class="wall-sub"><span>' + chase + '</span>' + (opts.edit ? '<button class="link" data-act="edit-team">Rename · colour</button>' : '') + '</div>' +
+      nav + '</header>';
+  }
+  function memberChips(t) {
+    var me = Store.me();
+    return '<div class="members">' + t.members.map(function (n) {
+      var joined = Store.hasJoined(t.id, n);
+      return '<span class="member' + (me && me.teamId === t.id && me.name === n ? ' me' : '') + (joined ? ' in' : '') + '"' + (joined ? ' title="In the app"' : '') + '>' + esc(n) + '</span>';
+    }).join('') + '</div>';
+  }
+  // every challenge of the trip, and how this room did
+  function challengeList(id, mine) {
+    var order = SEED.days.map(function (d) { return d[0]; });
+    var posts = {}; Store.posts(id).forEach(function (p) { if (p.kind === 'challenge') posts[p.refId] = p; });
+    var all = Store.challenges().slice().sort(function (a, b) { return order.indexOf(a.day) - order.indexOf(b.day) || a.position - b.position; });
+    if (!all.length) return '<p class="fine">The challenges appear here during the trip.</p>';
+    var done = 0;
+    var rows = all.map(function (c) {
+      var sub = Store.submissionFor(id, 'challenge', c.id), p = posts[c.id];
+      var state = p ? 'done' : sub && sub.status === 'pending' ? 'review' : mine && sub && sub.status === 'rejected' ? 'again' : 'open';
+      if (p) done++;
+      var right = p ? '<em>+' + p.worth + '</em>' : state === 'review' ? '<i class="st review">In review</i>' : state === 'again' ? '<i class="st again">Try again</i>' : '<i class="st open">' + c.points + ' pts</i>';
+      var inner = '<span class="ch-mark ' + state + '" aria-hidden="true">' + (p ? '✓' : state === 'review' ? '…' : '') + '</span>' +
+        (p ? '<span class="win-shot" data-photo="' + esc(p.id) + '"></span>' : '') +
+        '<span class="win-text"><span class="tag ' + esc(c.kind) + '">' + (c.kind === 'race' ? 'Race' : 'Mission') + '</span> <b>' + esc(c.title) + '</b>' +
+        '<span class="fine">' + esc(dayLabel(c.day)) + (p && p.value ? ' · ' + esc(p.value) + ' ' + esc(p.unit) : '') + '</span></span>' + right;
+      return '<li class="' + state + '">' + (p ? '<button class="win" data-act="view-photo" data-id="' + esc(p.id) + '" data-room="' + id + '">' + inner + '</button>' : '<div class="win">' + inner + '</div>') + '</li>';
+    }).join('');
+    return '<p class="fine ch-count">' + done + ' of ' + all.length + ' done</p><ul class="wins panel">' + rows + '</ul>';
+  }
+  // the approved photos as a wall: the newest one big
+  function photoWall(id) {
+    var posts = Store.posts(id);
+    if (!posts.length) return '<p class="fine">No approved photos yet.</p>';
+    return '<div class="wall-grid">' + posts.map(function (p, i) {
+      return '<button class="wphoto' + (i === 0 ? ' big' : '') + '" data-act="view-photo" data-id="' + esc(p.id) + '" data-room="' + id + '" data-photo="' + esc(p.id) + '">' +
+        '<span>' + esc(p.text) + '</span></button>';
+    }).join('') + '</div>';
+  }
+  // the bingo card as others see it: photos once approved
+  function bingoWall(id) {
     var done = 0, waiting = 0;
-    // other rooms' photos only show once the jury approved them (same rule as the feed)
     var squares = Store.bingoCard(id).map(function (sq) {
       var sub = Store.submissionFor(id, 'bingo', sq.id), st = sub ? sub.status : 'empty';
-      if (st === 'approved') done++;
       if (st === 'pending') waiting++;
       if (st === 'approved') {
+        done++;
         return '<button class="sq approved" data-act="view-photo" data-id="' + esc(sub.id) + '" data-room="' + id + '" aria-label="' + esc(sq.text) + ': see the photo">' +
           '<img alt="" data-photo="' + esc(sub.id) + '"><span>' + esc(sq.text) + '</span></button>';
       }
       return '<div class="sq ' + (st === 'pending' ? 'pending' : 'empty') + '"><span>' + esc(sq.text) + '</span></div>';
     }).join('');
-    var lines = Store.lines(id), posts = Store.posts(id);
-    var wins = posts.filter(function (p) { return p.kind === 'challenge'; });
-    var pendingCh = Store.challenges().filter(function (c) { var s = Store.submissionFor(id, 'challenge', c.id); return s && s.status === 'pending'; }).length;
-    var winRows = wins.length ? wins.map(function (p) {
-      var c = Store.challenge(p.refId) || {};
-      return '<li><button class="win" data-act="view-photo" data-id="' + esc(p.id) + '" data-room="' + id + '">' +
-        '<span class="win-shot" data-photo="' + esc(p.id) + '"></span>' +
-        '<span class="win-text"><span class="tag ' + esc(c.kind || '') + '">' + (c.kind === 'race' ? 'Race' : 'Mission') + '</span> <b>' + esc(p.text) + '</b>' +
-        '<span class="fine">' + esc(dayLabel(c.day)) + (p.value ? ' · ' + esc(p.value) + ' ' + esc(p.unit) : '') + '</span></span>' +
-        '<em>+' + p.worth + '</em></button></li>';
-    }).join('') : '<li class="empty"><span>No challenge completed yet' + (pendingCh ? ' (' + pendingCh + ' waiting for the jury)' : '') + '.</span></li>';
-    var photosGrid = posts.length ? '<div class="gallery">' + posts.map(function (p) {
-      return '<button class="gphoto" data-act="view-photo" data-id="' + esc(p.id) + '" data-room="' + id + '" data-photo="' + esc(p.id) + '"><span>' + esc(p.text) + '</span></button>';
-    }).join('') + '</div>' : '<p class="fine">No approved photos yet.</p>';
+    var lines = Store.lines(id);
+    return { done: done, html: '<div class="bingo-meter"><span style="width:' + Math.round(done / 16 * 100) + '%"></span></div>' +
+      '<p class="fine">' + done + ' of 16 squares · ' + lines + (lines === 1 ? ' line' : ' lines') + (waiting ? ' · ' + waiting + ' in review (dashed)' : '') + '</p>' +
+      '<div class="bingo wall-bingo">' + squares + '</div>' };
+  }
+  function allRoomsSheet() {
+    var mine = Store.me().teamId;
+    openSheet('<h3>All rooms</h3><p>Ranked by points. Tap one to visit its wall.</p><div class="rooms-grid">' + Store.ranking().map(function (e, i) {
+      var t = e.team;
+      return '<button class="room-card" style="--team:' + t.color + '" data-act="team-info" data-id="' + t.id + '">' +
+        '<span class="rc-cover"' + (t.avatar ? ' style="background-image:url(' + t.avatar + ')"' : '') + '>' + (t.avatar ? '' : initial(t)) + '<i>' + (i + 1) + '</i></span>' +
+        '<b>' + (t.id === mine ? 'You · ' : '') + esc(Store.displayName(t)) + '</b><small>' + esc(t.room) + ' · ' + e.points + ' pts</small></button>';
+    }).join('') + '</div>');
+  }
+  function editTeamSheet() {
+    var t = Store.myTeam(); if (!t) return;
+    pickedColor = t.color;
+    openSheet('<h3>Your team</h3><p>Everyone sees the new name and colour straight away.</p>' +
+      '<form data-form="edit-team"><input id="edit-name" class="field" maxlength="24" placeholder="Team name" aria-label="Team name" value="' + esc(t.name || '') + '">' +
+      colourPicker(t.color) + '<p class="error" id="edit-error"></p><button class="btn" type="submit">Save</button></form>');
+  }
 
+  // ---------- A room's page: their bingo, the challenges they completed, every approved photo ----------
+  function viewRoom(id) {
+    var t = Store.team(id), me = Store.me(), mine = me.teamId === id;
+    var bingo = bingoWall(id), posts = Store.posts(id);
+    var wins = posts.filter(function (p) { return p.kind === 'challenge'; }).length;
     return '<section class="room">' +
       '<a class="back" href="' + esc(roomBack) + '">← Back</a>' + roomsStrip(id) +
-      '<div class="team-head" style="--team:' + t.color + '">' +
-        (t.avatar ? '<div class="badge has" style="background-image:url(' + t.avatar + ')"></div>' : '<div class="badge">' + initial(t) + '</div>') +
-        '<div><h2>' + esc(Store.displayName(t)) + (mine ? ' <span class="you">you</span>' : '') + '</h2><p class="fine">' + esc(t.room) + ' · ' + t.members.map(esc).join(', ') + '</p></div>' +
-        '<div class="total"><b>' + Store.points(id) + '</b><span>pts · #' + rank + '</span></div></div>' +
+      wallHero(t, { nav: true }) +
       '<div class="stats">' +
-        '<div><b>' + done + '<small>/16</small></b><span>bingo squares</span></div>' +
-        '<div><b>' + lines + '</b><span>' + (lines === 1 ? 'bingo line' : 'bingo lines') + '</span></div>' +
-        '<div><b>' + wins.length + '</b><span>challenges done</span></div>' +
+        '<div><b>' + bingo.done + '<small>/16</small></b><span>bingo</span></div>' +
+        '<div><b>' + Store.lines(id) + '</b><span>' + (Store.lines(id) === 1 ? 'line' : 'lines') + '</span></div>' +
+        '<div><b>' + wins + '</b><span>challenges</span></div>' +
         '<div><b>' + posts.length + '</b><span>photos</span></div></div>' +
-      '<h2>Bingo <span>' + (waiting ? waiting + ' waiting for the jury (dashed). ' : '') + 'Tap a square to see the photo.</span></h2>' +
-      '<div class="bingo">' + squares + '</div>' +
-      '<h2>Challenges completed</h2><ul class="wins panel">' + winRows + '</ul>' +
-      '<h2>All their photos <span>approved by the jury, newest first</span></h2>' + photosGrid +
-      '<h2>Points <span>most recent first</span></h2><ul class="ledger panel">' + ledgerRows(Store.ledger(id)) + '</ul></section>';
+      memberChips(t) +
+      '<h2>Photo wall <span>approved by the jury, newest first</span></h2>' + photoWall(id) +
+      '<h2>Challenges <span>the whole trip</span></h2>' + challengeList(id, mine) +
+      '<h2>Bingo</h2>' + bingo.html +
+      '<h2>Points <span>most recent first</span></h2><ul class="ledger panel">' + ledgerRows(Store.ledger(id)) + '</ul>' +
+      (mine ? '' : '<p class="hint"><button class="link" data-act="all-rooms">See all rooms</button></p>') + '</section>';
   }
 
   // full-screen photo, with the room's other photos one swipe away
@@ -427,6 +504,8 @@
       pickedColor = el.getAttribute('data-color');
       Array.prototype.forEach.call(document.querySelectorAll('.swatch'), function (s) { s.classList.toggle('on', s === el); });
     },
+    'all-rooms': function () { allRoomsSheet(); },
+    'edit-team': function () { editTeamSheet(); },
     // poke the salamander: it dances. Poke it 5 times quickly and the secret game opens.
     'poke': function (el) {
       var now = Date.now();
@@ -497,6 +576,11 @@
         btn.disabled = false; btn.textContent = 'Join my room';
         join.error = 'Could not check the code. Are you online? Try again.'; $('#join-error').textContent = join.error;
       });
+    } else if (kind === 'edit-team') {
+      var nn = $('#edit-name').value.trim();
+      if (nn.length < 2) { $('#edit-error').textContent = 'Give your team a name (2 letters or more).'; return; }
+      Store.nameTeam(nn, pickedColor); closeSheet();
+      toast('<b>' + esc(nn) + '</b>: saved for everyone.', 'celebrate');
     } else if (kind === 'team') {
       var name = $('#team-name').value.trim();
       if (name.length < 2) { $('#team-error').textContent = 'Give your team a name first.'; return; }
@@ -508,16 +592,32 @@
   document.addEventListener('input', function (e) {
     if (e.target.id === 'code') { join.error = ''; $('#join-error').textContent = ''; }
     if (e.target.id === 'team-name') $('#team-error').textContent = '';
+    if (e.target.id === 'any-color') {
+      var v = String(e.target.value || '').toUpperCase();
+      if (/^#[0-9A-F]{6}$/.test(v)) {
+        pickedColor = v;
+        Array.prototype.forEach.call(document.querySelectorAll('.swatch'), function (s) { s.classList.remove('on'); });
+        var any = e.target.parentNode; any.classList.add('on'); any.style.background = v;
+      }
+    }
     if (e.target.id === 'sub-value') $('#sub-error').textContent = '';
   });
   document.addEventListener('change', function (e) {
     if (e.target.id === 'sub-photo' && e.target.files[0]) shrink(e.target.files[0], Store.demo ? 640 : 1080, setPhoto);
-    if (e.target.id === 'team-photo' && e.target.files[0]) shrink(e.target.files[0], 256, function (d, blob) {
-      if (!d) return;
-      Store.uploadPhoto(blob, d).then(function (photo) {
-        if (photo) { Store.setAvatar(photo); toast('<b>Nice!</b> Team photo set.', 'celebrate'); }
+    // the team photo is the cover of the wall: keep it big (it goes to photo storage);
+    // a smaller copy is the fallback if the upload fails
+    if (e.target.id === 'team-photo' && e.target.files[0]) {
+      var f = e.target.files[0];
+      toast('<b>Uploading</b> your team photo…', 'wave');
+      shrink(f, 1000, function (d, blob) {
+        if (!d) return;
+        shrink(f, 420, function (small) {
+          Store.uploadPhoto(blob, small || d).then(function (photo) {
+            if (photo) { Store.setAvatar(photo); toast('<b>Nice!</b> Team photo set.', 'celebrate'); }
+          });
+        });
       });
-    });
+    }
   });
   document.addEventListener('keydown', function (e) {
     var v = $('#viewer');
