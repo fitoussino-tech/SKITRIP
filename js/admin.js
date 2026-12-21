@@ -69,6 +69,9 @@
   }
 
   // ---------- sign in ----------
+  // One organiser profile; organisers only type its password (email set in js/config.js).
+  var ORG = (window.CONFIG && window.CONFIG.ORGANISER_EMAIL) || '';
+  function hideEmail(e) { var m = /^(.)[^@]*(@.*)$/.exec(e); return m ? m[1] + '•••' + m[2] : e; }
   function viewLogin(session) {
     if (session.status === 'checking') return '<section class="gate"><h1>Back office</h1><p class="lead">Checking your session…</p></section>';
     if (session.status === 'denied') {
@@ -76,11 +79,31 @@
         '<p class="fine">Ask whoever manages the Supabase project to add this account to the <code>admins</code> table (docs/SUPABASE_SETUP.md).</p>' +
         '<button class="btn" data-act="logout">Sign out</button><p class="hint"><a class="link" href="index.html">Back to the app</a></p></section>';
     }
-    return '<section class="gate"><h1>Back office</h1><p class="lead">Organisers only. Sign in with your organiser account.</p>' +
-      '<form data-form="login"><input id="lg-email" class="field" type="email" autocomplete="username" placeholder="Email" aria-label="Email">' +
-      '<input id="lg-pass" class="field" type="password" autocomplete="current-password" placeholder="Password" aria-label="Password">' +
+    var back = '<p class="hint"><a class="link" href="index.html">Back to the app</a></p></section>';
+    // opened from the "reset your password" email
+    if (session.status === 'recovery') {
+      return '<section class="gate"><h1>New organiser password</h1><p class="lead">At least 10 characters.</p>' +
+        '<form data-form="newpass"><input id="np-1" class="field" type="password" autocomplete="new-password" placeholder="New password" aria-label="New password">' +
+        '<input id="np-2" class="field" type="password" autocomplete="new-password" placeholder="Same again" aria-label="New password again">' +
+        '<p class="error">' + esc(ui.loginError) + '</p><button class="btn" type="submit"' + (ui.busy ? ' disabled' : '') + '>' + (ui.busy ? 'Saving…' : 'Save and sign in') + '</button></form>' +
+        '<p class="fine">Share it with the other organisers: everyone uses this one password.</p>' + back;
+    }
+    if (session.status === 'link-expired') {
+      return '<section class="gate"><h1>Link expired</h1><p class="lead">That reset link no longer works (they last one hour and work once). Ask for a new one.</p>' +
+        '<button class="btn" data-act="forgot">Send a new link</button>' + back;
+    }
+    if (ui.forgot) {
+      return '<section class="gate"><h1>Forgot the password?</h1><p class="lead">A link to choose a new one goes to the organisers\' inbox (' + esc(hideEmail(ORG)) + ').</p>' +
+        (ui.forgotSent
+          ? '<p class="note-ok">Sent. It can take a few minutes; check the spam folder too. The link works once, for one hour.</p>'
+          : '<form data-form="forgot"><p class="error">' + esc(ui.loginError) + '</p><button class="btn" type="submit"' + (ui.busy ? ' disabled' : '') + '>' + (ui.busy ? 'Sending…' : 'Email the reset link') + '</button></form>') +
+        '<p class="hint"><button class="link" data-act="forgot-back">Back to sign in</button></p></section>';
+    }
+    return '<section class="gate"><h1>Back office</h1><p class="lead">Organisers only. Enter the organiser password.</p>' +
+      '<form data-form="login"><input id="lg-email" type="email" autocomplete="username" value="' + esc(ORG) + '" hidden aria-hidden="true">' +
+      '<input id="lg-pass" class="field" type="password" autocomplete="current-password" placeholder="Organiser password" aria-label="Organiser password">' +
       '<p class="error">' + esc(ui.loginError) + '</p><button class="btn" type="submit"' + (ui.busy ? ' disabled' : '') + '>' + (ui.busy ? 'Signing in…' : 'Sign in') + '</button></form>' +
-      '<p class="hint"><a class="link" href="index.html">Back to the app</a></p></section>';
+      '<p class="hint"><button class="link" data-act="forgot">Forgot password?</button></p>' + back;
   }
 
   // ---------- overview ----------
@@ -373,6 +396,8 @@
     'ask': function (el) { ui.confirm = el.getAttribute('data-key'); render(); },
     'cancel': function () { ui.confirm = null; ui.rejecting = null; ui.editCh = null; ui.editEv = null; render(); },
     'logout': function () { Store.admin.logout(); },
+    'forgot': function () { ui.forgot = true; ui.forgotSent = false; ui.loginError = ''; if (Store.admin.session().status === 'link-expired') Store.admin.logout(); render(); },
+    'forgot-back': function () { ui.forgot = false; ui.loginError = ''; render(); },
     'day': function (el) { ui.day = el.getAttribute('data-day'); ui.editCh = null; ui.editEv = null; render(); },
     'status': function (el) { ui.proofs.status = el.getAttribute('data-status'); ui.rejecting = null; render(); },
     'review-team': function (el) { ui.proofs = { status: 'pending', teamId: el.getAttribute('data-id'), ref: '' }; location.hash = 'proofs'; render(); },
@@ -438,10 +463,24 @@
   document.addEventListener('submit', function (e) {
     e.preventDefault();
     var kind = e.target.getAttribute('data-form'), val = function (id) { return ($('#' + id).value || '').trim(); };
-    if (kind === 'login') {
+    if (kind === 'forgot') {
       ui.busy = true; ui.loginError = ''; render();
-      Store.admin.login(val('lg-email'), $('#lg-pass').value).then(function () { ui.busy = false; render(); }, function (err) {
-        ui.busy = false; ui.loginError = (err && err.message) || 'Could not sign in.'; render();
+      Store.admin.resetPassword(ORG).then(function () { ui.busy = false; ui.forgotSent = true; render(); }, function (err) {
+        ui.busy = false; ui.loginError = /rate|seconds/i.test((err && err.message) || '') ? 'Too many emails asked for. Wait a minute and try again.' : ((err && err.message) || 'Could not send the email.'); render();
+      });
+    } else if (kind === 'newpass') {
+      var p1 = $('#np-1').value, p2 = $('#np-2').value;
+      if (p1.length < 10) { ui.loginError = 'Use at least 10 characters.'; render(); return; }
+      if (p1 !== p2) { ui.loginError = 'The two passwords are different.'; render(); return; }
+      ui.busy = true; ui.loginError = ''; render();
+      Store.admin.setPassword(p1).then(function () { ui.busy = false; flash('New password saved. You are signed in.'); render(); }, function (err) {
+        ui.busy = false; ui.loginError = (err && err.message) || 'Could not save the password.'; render();
+      });
+    } else if (kind === 'login') {
+      ui.busy = true; ui.loginError = ''; render();
+      Store.admin.login(ORG, $('#lg-pass').value).then(function () { ui.busy = false; render(); }, function (err) {
+        var m = (err && err.message) || '';
+        ui.busy = false; ui.loginError = /invalid login/i.test(m) ? 'Wrong password.' : (m || 'Could not sign in.'); render();
       });
     } else if (kind === 'award') {
       var team = val('aw-team'), label = val('aw-label'), pts = parseInt(val('aw-points'), 10);

@@ -142,9 +142,12 @@
 
 
     // ---------- organiser session ----------
+    // Opened from a "reset your password" email: the organiser chooses a new password first.
+    var recovering = /type=recovery/.test(location.hash + location.search);
     function setAdmin(status, email) { ctx.set({ admin: { status: status, email: email || '' } }, 'admin'); }
     function checkAdmin(session) {
-      if (!session || !session.user) { setAdmin('out'); return Promise.resolve(false); }
+      if (!session || !session.user) { setAdmin(recovering ? 'link-expired' : 'out'); return Promise.resolve(false); }
+      if (recovering) { setAdmin('recovery', session.user.email); return Promise.resolve(false); }
       return db.rpc('is_admin').then(function (res) {
         var yes = !res.error && res.data === true;
         setAdmin(yes ? 'in' : 'denied', session.user.email);
@@ -181,6 +184,7 @@
         db.auth.onAuthStateChange(function (event, session) {
           // never call Supabase from inside this callback: defer it
           if (event === 'SIGNED_OUT') setTimeout(function () { setAdmin('out'); }, 0);
+          if (event === 'PASSWORD_RECOVERY') { recovering = true; setTimeout(function () { setAdmin('recovery', session && session.user ? session.user.email : ''); }, 0); }
         });
       },
 
@@ -244,6 +248,22 @@
         });
       },
       adminLogout: function () { return db.auth.signOut().then(function () { setAdmin('out'); return true; }); },
+      // email a link to choose a new password; it comes back to this page
+      adminResetPassword: function (email) {
+        return db.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname }).then(function (res) {
+          if (res.error) throw res.error;
+          return true;
+        });
+      },
+      // after opening that link: save the new password, then carry on as a normal sign-in
+      adminSetPassword: function (password) {
+        return db.auth.updateUser({ password: password }).then(function (res) {
+          if (res.error) throw res.error;
+          recovering = false;
+          try { history.replaceState(null, '', location.pathname + '#overview'); } catch (e) {}
+          return db.auth.getSession().then(function (r) { return checkAdmin(r.data && r.data.session); });
+        });
+      },
 
       approve: function (id, awards) {
         return db.rpc('approve_submission', { p_id: id, p_awards: awards }).then(data)

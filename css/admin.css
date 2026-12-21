@@ -214,3 +214,7 @@ body.deck-open { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) { .rv-card, .rv-card.flying, .rv-sheet, .rv-toast { transition: none !important; animation: none !important; } }
 .rv-what .kind { display: inline-block; width: auto; margin: 0 4px 0 0; }
 .rv-sheet ~ .rv-toast { display: none; }
+
+/* password reset messages */
+.note-ok { margin: 14px 0; padding: 10px 14px; border-radius: 12px; background: rgba(61, 190, 107, .18); border: 2px solid #3DBE6B; color: #fff; }
+.gate .hint .link { background: none; border: 0; cursor: pointer; font: inherit; }
