@@ -262,7 +262,7 @@
       '<label>What to do<textarea id="ch-desc" class="field" rows="2" maxlength="300" placeholder="Photo of your room on a chairlift before 10:00."></textarea></label>' +
       '<div class="pair"><label>Closes at<input id="ch-closes" class="field" maxlength="12" placeholder="17:00"></label>' +
       '<label>Unit (races)<input id="ch-unit" class="field" maxlength="10" placeholder="km"></label></div>' +
-      '<label>Prize line (optional)<input id="ch-prize" class="field" maxlength="120" placeholder="100 / 70 / 50 for the top three, 20 for taking part"></label>' +
+      '<label>Prize line (optional)<input id="ch-prize" class="field" maxlength="120" placeholder="200 / 140 / 100 for the top three, 40 for taking part"></label>' +
       '<p class="fine">Mission: approving a proof gives the points. Race: approving gives ' + SEED.racePart + ' for taking part, and the podium (100% / 70% / 50% of the points) is awarded in Points.</p>' +
       '<p class="error" id="ch-error"></p><div class="acts"><button class="btn small" type="submit">' + (isNew ? 'Add challenge' : 'Save') + '</button>' +
       '<button class="btn small quiet" type="button" data-act="cancel">Cancel</button></div></form>';

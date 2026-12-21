@@ -34,24 +34,24 @@
     summit: 2000,            // points that equal the summit
     today: 'tue',            // day shown before and after the trip (during it, the calendar decides)
     dates: { mon: '2027-01-04', tue: '2027-01-05', wed: '2027-01-06', thu: '2027-01-07', fri: '2027-01-08', sat: '2027-01-09' },
-    racePart: 20,            // points for taking part in a race (the podium is awarded in the back office)
+    racePart: 40,            // points for taking part in a race (the podium is awarded in the back office)
     palette: palette,
     teams: teams,
     seedPoints: seedPoints,
     message: "Bonjour skiers! Fresh snow, fresh challenges. Four ways to climb today. Don't forget your proof!",
     challenges: [
-      { id: 'c1', day: 'tue', kind: 'race', title: 'Kilometre kings', points: 100, closes: '17:00', unit: 'km',
+      { id: 'c1', day: 'tue', kind: 'race', title: 'Kilometre kings', points: 200, closes: '17:00', unit: 'km',
         desc: "Your room's average distance per person today. Upload a Strava screenshot.",
-        prize: '100 / 70 / 50 for the top three, 20 for taking part' },
-      { id: 'c2', day: 'tue', kind: 'race', title: 'Speed trap', points: 100, closes: '17:00', unit: 'km/h',
+        prize: '200 / 140 / 100 for the top three, 40 for taking part' },
+      { id: 'c2', day: 'tue', kind: 'race', title: 'Speed trap', points: 200, closes: '17:00', unit: 'km/h',
         desc: 'The fastest top speed recorded in your room today. Screenshot or it did not happen.',
-        prize: '100 / 70 / 50 for the top three, 20 for taking part' },
-      { id: 'c3', day: 'tue', kind: 'mission', title: 'First chair', points: 30, closes: '10:00',
+        prize: '200 / 140 / 100 for the top three, 40 for taking part' },
+      { id: 'c3', day: 'tue', kind: 'mission', title: 'First chair', points: 60, closes: '10:00',
         desc: 'Photo of your room on a chairlift before 10:00.' },
-      { id: 'c4', day: 'tue', kind: 'mission', title: 'Salamander spotted', points: 40, closes: '18:00',
+      { id: 'c4', day: 'tue', kind: 'mission', title: 'Salamander spotted', points: 80, closes: '18:00',
         desc: 'Draw the salamander in the snow. Artistic merit is not required.' }
     ],
-    bingoPoints: 25, bingoLine: 50, bingoFull: 200,
+    bingoPoints: 50, bingoLine: 100, bingoFull: 200,
     bingo: [
       'Selfie with someone called Armand', 'Spot a wild animal', 'Whole room on one chairlift photo',
       'Build a snowman wearing a hoodie', 'High-five a ski instructor', 'Whole room at breakfast before 8:30',
