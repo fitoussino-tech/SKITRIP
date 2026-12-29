@@ -78,13 +78,31 @@
     return { vote: v, opens: opens, closes: closes, state: t < opens ? 'soon' : t < closes ? 'open' : 'closed' };
   }
 
+  // The trip calendar runs on Paris time, wherever the phone is.
+  function parisDate(d) {
+    try { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d); }
+    catch (e) { var pad = function (n) { return (n < 10 ? '0' : '') + n; }; return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  }
+  var DAY_KEYS = Object.keys(SEED.dates);
+  // 'before' the first day, 'during' the trip, 'after' the last day. A day the organisers pick in
+  // Settings (instead of Automatic) always counts as 'during', so they can test any day.
+  function phase() {
+    var s = state.settings.today;
+    if (s && s !== 'auto' && SEED.dates[s]) return 'during';
+    var iso = parisDate(clock());
+    return iso < SEED.dates[DAY_KEYS[0]] ? 'before' : iso > SEED.dates[DAY_KEYS[DAY_KEYS.length - 1]] ? 'after' : 'during';
+  }
+  // whole days from today (Paris) to the first day of the trip
+  function daysToGo() {
+    var a = parisDate(clock()).split('-'), b = SEED.dates[DAY_KEYS[0]].split('-');
+    return Math.round((Date.UTC(b[0], b[1] - 1, b[2]) - Date.UTC(a[0], a[1] - 1, a[2])) / 864e5);
+  }
   function today() {
     var s = state.settings.today;
     if (s && s !== 'auto' && SEED.dates[s]) return s;
-    var d = clock(), pad = function (n) { return (n < 10 ? '0' : '') + n; };
-    var iso = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());   // the phone's own date
+    var iso = parisDate(clock());
     for (var k in SEED.dates) if (SEED.dates[k] === iso) return k;
-    return SEED.today;                 // before / after the trip: the first day with challenges
+    return phase() === 'after' ? DAY_KEYS[DAY_KEYS.length - 1] : DAY_KEYS[0];
   }
 
   // Same 16 squares for everyone, in an order that depends on the team.
@@ -444,6 +462,7 @@
     // Save the proof on this phone, show it straight away, and send it as soon as there is signal.
     // photo: the shrunk JPEG as a data URL. Resolves once it is safely stored on the phone.
     submit: function (kind, refId, value, photo) {
+      if (phase() !== 'during') { emit({ type: 'error', message: phase() === 'before' ? 'Proofs open on Monday 4 January, when the trip starts.' : 'The trip is over: proofs are closed.' }); return Promise.resolve(false); }
       var item = { id: 'tmp-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), teamId: state.me.teamId, kind: kind,
         refId: refId, value: value || null, by: state.me.name, at: new Date().toISOString(), photo: photo, url: null, tries: 0 };
       outbox.push(item);
@@ -483,6 +502,8 @@
     },
     // { vote, opens, closes, state: 'soon' | 'open' | 'closed' }
     voteInfo: voteInfo,
+    phase: phase,
+    daysToGo: daysToGo,
     clock: clock,
     vote: function (voteId, teamId) {
       var info = voteInfo(voteId);

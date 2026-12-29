@@ -354,12 +354,12 @@
   // ---------- settings ----------
   function viewSettings() {
     var s = Store.settings(), session = Store.admin.session();
-    var days = '<option value="auto"' + (s.today === 'auto' || !s.today ? ' selected' : '') + '>Automatic (follows the calendar: now ' + esc(dayLabel(Store.today())) + ')</option>' +
+    var days = '<option value="auto"' + (s.today === 'auto' || !s.today ? ' selected' : '') + '>Automatic (follows the calendar: ' + esc({ before: 'trip not started, players see the countdown', after: 'trip over, proofs closed', during: 'now ' + dayLabel(Store.today()) }[Store.phase()]) + ')</option>' +
       SEED.days.map(function (d) { return '<option value="' + d[0] + '"' + (s.today === d[0] ? ' selected' : '') + '>' + esc(d[1]) + ' January</option>'; }).join('');
     return '<h1>Settings</h1>' +
       '<section class="box"><h2>Which day is “today” <span>decides which challenges players see</span></h2>' +
       '<select id="set-today" class="field" data-change="set-today" aria-label="Today">' + days + '</select>' +
-      '<p class="fine">Before and after the trip, Automatic shows ' + esc(dayLabel(SEED.today)) + '. Pick a day to rehearse it.</p></section>' +
+      '<p class="fine">Automatic, before Monday 4 January: players see a countdown and Monday\'s challenges as a preview, and cannot send proofs yet. From Monday each day is the real day (Paris time). After Saturday 9: proofs close. Pick a day here to rehearse it: that day opens fully for everyone, so switch back to Automatic before the trip.</p></section>' +
       '<section class="box"><h2>The salamander’s message <span>shown at the top of Today, after “Hi name!”</span></h2>' +
       '<form data-form="message"><textarea id="set-message" class="field" rows="3" maxlength="240">' + esc(Store.message()) + '</textarea>' +
       '<div class="acts"><button class="btn small" type="submit">Save message</button></div></form></section>' +

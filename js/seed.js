@@ -32,7 +32,6 @@
 
   window.SEED = {
     summit: 2000,            // points that equal the summit
-    today: 'tue',            // day shown before and after the trip (during it, the calendar decides)
     dates: { mon: '2027-01-04', tue: '2027-01-05', wed: '2027-01-06', thu: '2027-01-07', fri: '2027-01-08', sat: '2027-01-09' },
     racePart: 40,            // points for taking part in a race (the podium is awarded in the back office)
     palette: palette,

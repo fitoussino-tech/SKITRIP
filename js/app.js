@@ -91,11 +91,31 @@
       'No signal right now: ' + (o.count === 1 ? 'it sends' : 'they send') + ' by itself as soon as you have some. Keep the app open if you can.</span>' +
       '<button class="btn small" data-act="send-now">Try now</button></div>';
   }
+  // Before the trip: a countdown, what to do before leaving, and a look at Monday.
+  function preTrip(team) {
+    var n = Store.daysToGo(), joined = team.members.filter(function (m) { return Store.hasJoined(team.id, m); }).length;
+    var todo = [
+      [true, 'Join your room', 'done'],
+      [!!team.name, team.name ? 'Room named <b>' + esc(team.name) + '</b>' : 'Give your room a name', '#team'],
+      [!!team.avatar, team.avatar ? 'Team photo added' : 'Add a team photo', '#team'],
+      [joined >= team.members.length, joined + ' of ' + team.members.length + ' roommates in the app', '#team'],
+      [false, 'Look at the programme', '#schedule']
+    ].map(function (t) {
+      return '<li class="' + (t[0] ? 'done' : '') + '"><span class="tick">' + (t[0] ? '✓' : '') + '</span>' +
+        (t[0] || t[2] === 'done' ? '<span>' + t[1] + '</span>' : '<a class="link" href="' + t[2] + '">' + t[1] + '</a>') + '</li>';
+    }).join('');
+    return '<article class="card countdown"><span class="tag">Les Menuires · 4–9 January</span>' +
+      '<h3>The ski trip has not started yet</h3>' +
+      '<p class="big">' + (n <= 1 ? 'Tomorrow!' : '<b>' + n + '</b> days to go') + '</p>' +
+      '<p>Challenges, the bingo card and the points all open on <b>Monday 4 January</b>. Until then, get your room ready:</p>' +
+      '<ul class="todo">' + todo + '</ul></article>';
+  }
   function viewToday() {
-    var me = Store.me(), team = Store.myTeam(), day = Store.today();
+    var me = Store.me(), team = Store.myTeam(), day = Store.today(), phase = Store.phase();
     var cards = Store.challenges(day).map(function (c) {
       var sub = Store.submissionFor(team.id, 'challenge', c.id);
-      var send = '<button class="btn small" data-act="open-submit" data-kind="challenge" data-id="' + esc(c.id) + '">' + (sub ? 'Try again' : 'Submit proof') + '</button>';
+      var send = phase !== 'during' ? '<span class="chip">' + (phase === 'before' ? 'Opens Monday' : 'Closed') + '</span>'
+        : '<button class="btn small" data-act="open-submit" data-kind="challenge" data-id="' + esc(c.id) + '">' + (sub ? 'Try again' : 'Submit proof') + '</button>';
       var action = !sub ? send
         : chip(sub) + (sub.value ? '<span class="val">' + esc(sub.value) + ' ' + esc(c.unit || '') + '</span>' : '') + (sub.status === 'rejected' ? send : '');
       return '<article class="card ' + c.kind + '"><header><span class="tag">' + (c.kind === 'race' ? 'Race' : 'Mission') + '</span>' +
@@ -120,7 +140,11 @@
     }).join('');
     return '<section>' + outboxBanner() + '<div class="hello"><button class="mascot-btn" data-act="poke" aria-label="Poke the salamander">' + Mascot.svg('idle') + '</button>' +
       '<div class="bubble"><b>Hi ' + esc(me.name) + '!</b> ' + esc(Store.message()) + '</div></div>' +
-      '<h2>' + esc(dayLabel(day)) + ' January <span>challenges</span></h2>' + cards + votes +
+      (phase === 'before' ? preTrip(team) + '<h2>Monday 4 January <span>a first look at day one</span></h2>'
+        : phase === 'after' ? '<article class="card countdown"><span class="tag">Les Menuires · 4–9 January</span><h3>That’s a wrap!</h3>' +
+          '<p>The ski trip is over and proofs are closed. Final standings are on the <a class="link" href="#mountain">Mountain</a>.</p></article>' +
+          '<h2>' + esc(dayLabel(day)) + ' January <span>the last day</span></h2>'
+        : '<h2>' + esc(dayLabel(day)) + ' January <span>challenges</span></h2>') + cards + (phase === 'during' ? votes : '') +
       (Store.demo ? '<p class="hint">Demo mode: nothing leaves this browser. Approve your own proofs in the <a class="link" href="admin.html">back office</a>.</p>' : '') +
       '</section>';
   }
@@ -136,14 +160,14 @@
     Store.ranking().forEach(function (e, i) { if (e.team.id === team.id) rank = i + 1; });
     var squares = Store.bingoCard(team.id).map(function (sq) {
       var sub = Store.submissionFor(team.id, 'bingo', sq.id), cls = sub ? sub.status : 'empty';
-      var open = !sub || sub.status === 'rejected';
+      var open = (!sub || sub.status === 'rejected') && Store.phase() === 'during';
       return '<button class="sq ' + cls + '" ' + (open ? 'data-act="open-submit" data-kind="bingo" data-id="' + sq.id + '"' : 'disabled') + '>' +
         (sub && sub.status !== 'rejected' ? '<img alt="" data-photo="' + esc(sub.id) + '">' : '') + '<span>' + esc(sq.text) + '</span></button>';
     }).join('');
     return '<section>' + outboxBanner() + wallHero(team, { edit: true }) + memberChips(team) +
       '<div class="visit"><h2>Visit the other rooms <span>tap one to see its wall</span></h2>' + roomsStrip(team.id) +
       '<p class="fine"><a class="link" href="#room/' + team.id + '">See your wall as the others see it</a> · <button class="link" data-act="all-rooms">All rooms</button></p></div>' +
-      '<h2>Bingo <span>' + SEED.bingoPoints + ' pts a square, +' + SEED.bingoLine + ' a line. Dashed = waiting for review, red = try again.</span></h2>' +
+      '<h2>Bingo <span>' + (Store.phase() === 'before' ? 'opens Monday 4 January. ' : Store.phase() === 'after' ? 'closed: the trip is over. ' : '') + SEED.bingoPoints + ' pts a square, +' + SEED.bingoLine + ' a line. Dashed = waiting for review, red = try again.</span></h2>' +
       '<div class="bingo">' + squares + '</div>' +
       '<h2>Points <span>most recent first</span></h2><ul class="ledger panel">' + ledgerRows(Store.ledger(team.id)) + '</ul>' +
       '<p class="hint">Signed in as ' + esc(me.name) + '. <button class="link" data-act="sign-out">Switch player</button>' +
@@ -541,7 +565,9 @@
         '<button class="btn" data-act="restart-yes">Yes, restart</button>');
     },
     'restart-yes': function () { sheetEl.hidden = true; sheetEl.innerHTML = ''; resetJoin(); Store.restart(); },
-    'open-submit': function (el) { sheetSubmit(el.getAttribute('data-kind'), el.getAttribute('data-id')); },
+    'open-submit': function (el) {
+      if (Store.phase() !== 'during') { toast(Store.phase() === 'before' ? 'Proofs open on <b>Monday 4 January</b>.' : 'The trip is over: proofs are closed.', 'idle'); return; }
+      sheetSubmit(el.getAttribute('data-kind'), el.getAttribute('data-id')); },
     'open-vote': function (el) { sheetVote(el.getAttribute('data-id')); },
     'team-info': function (el) {
       if (!sheetEl.hidden) { sheetEl.hidden = true; sheetEl.innerHTML = ''; draft = null; }

@@ -752,3 +752,13 @@ body[data-time="golden"] .join .hint .link { color: #2B1734; }
 .swatch.any span { font: 700 20px/1 var(--app-font); color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .6); pointer-events: none; }
 .swatches { gap: 10px; }
 .swatch { width: 38px; height: 38px; }
+
+/* before the trip */
+.card.countdown { text-align: left; }
+.card.countdown .big { font: 400 44px/1.1 var(--hand); margin: 6px 0 10px; }
+.card.countdown .big b { font-size: 64px; color: var(--sun, #FFC93C); }
+.todo { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
+.todo li { display: flex; align-items: center; gap: 10px; }
+.todo .tick { flex: 0 0 24px; height: 24px; border-radius: 50%; border: 2px solid currentColor; display: grid; place-items: center; font-weight: 800; font-size: 14px; opacity: .6; }
+.todo li.done .tick { background: #3BB273; border-color: #3BB273; color: #fff; opacity: 1; }
+.todo li.done span:last-child { opacity: .75; }
