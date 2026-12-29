@@ -91,6 +91,10 @@
       'No signal right now: ' + (o.count === 1 ? 'it sends' : 'they send') + ' by itself as soon as you have some. Keep the app open if you can.</span>' +
       '<button class="btn small" data-act="send-now">Try now</button></div>';
   }
+  // remembered on this phone once the Schedule tab has been opened
+  var SEEN_KEY = 'mim28-seen-programme';
+  function seenProgramme() { try { return localStorage.getItem(SEEN_KEY) === '1'; } catch (e) { return false; } }
+  function markProgrammeSeen() { try { localStorage.setItem(SEEN_KEY, '1'); } catch (e) {} }
   // Before the trip: a countdown, what to do before leaving, and a look at Monday.
   function preTrip(team) {
     var n = Store.daysToGo(), joined = team.members.filter(function (m) { return Store.hasJoined(team.id, m); }).length;
@@ -99,7 +103,7 @@
       [!!team.name, team.name ? 'Room named <b>' + esc(team.name) + '</b>' : 'Give your room a name', '#team'],
       [!!team.avatar, team.avatar ? 'Team photo added' : 'Add a team photo', '#team'],
       [joined >= team.members.length, joined + ' of ' + team.members.length + ' roommates in the app', '#team'],
-      [false, 'Look at the programme', '#schedule']
+      [seenProgramme(), seenProgramme() ? 'Programme seen' : 'Look at the programme', '#schedule']
     ].map(function (t) {
       return '<li class="' + (t[0] ? 'done' : '') + '"><span class="tick">' + (t[0] ? '✓' : '') + '</span>' +
         (t[0] || t[2] === 'done' ? '<span>' + t[1] + '</span>' : '<a class="link" href="' + t[2] + '">' + t[1] + '</a>') + '</li>';
@@ -536,6 +540,7 @@
       a.classList.toggle('on', a.getAttribute('data-tab') === v.tab);
     });
     if (roomId()) { app.innerHTML = viewRoom(roomId()); Store.hydratePhotos(app); return; }
+    if (v.tab === 'schedule') markProgrammeSeen();
     app.innerHTML = { today: viewToday, feed: viewFeed, mountain: viewMountain, team: viewTeam, schedule: viewSchedule }[v.tab]();
     if (v.tab === 'mountain') Mountain.mount();
     Store.hydratePhotos(app);
