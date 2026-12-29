@@ -184,6 +184,7 @@
     var rank = {};
     Store.ranking().forEach(function (e, i) { rank[e.team.id] = i + 1; });
     var total = 0, inn = 0;
+    var inFeed = {}; Store.roomCards().forEach(function (c) { inFeed[c.team.id] = true; });
     var cards = Store.teams().map(function (t) {
       var n = { pending: Store.proofs({ status: 'pending', teamId: t.id }).length, approved: Store.proofs({ status: 'approved', teamId: t.id }).length,
         rejected: Store.proofs({ status: 'rejected', teamId: t.id }).length };
@@ -200,7 +201,9 @@
         '<p class="counts"><span class="chip pending">' + n.pending + ' waiting</span> <span class="chip ok">' + n.approved + ' approved</span> <span class="chip no">' + n.rejected + ' rejected</span></p>' +
         '<div class="acts"><button class="btn small" data-act="review-team" data-id="' + t.id + '">Proofs</button>' +
         '<button class="btn small quiet" data-act="award-team" data-id="' + t.id + '">Give points</button>' +
-        (t.name || t.avatar ? sure('clear-' + t.id, 'Clear name & photo', 'Yes, clear', 'clear-team', 'data-id="' + t.id + '"') : '') + '</div></article>';
+        (inFeed[t.id] ? sure('hide-' + t.id, 'Hide from feed', 'Yes, hide it', 'hide-feed', 'data-id="' + t.id + '"') : '') +
+        (t.name || t.avatar ? sure('clear-' + t.id, 'Clear name & photo', 'Yes, clear', 'clear-team', 'data-id="' + t.id + '"') : '') + '</div>' +
+        (!inFeed[t.id] && t.hiddenAt && (t.name || t.avatar) ? '<p class="fine">Hidden from the feed. It shows again if the room changes its name or photo.</p>' : '') + '</article>';
     }).join('');
     return '<h1>Teams</h1><p class="lead-left">' + inn + ' of ' + total + ' players have joined. Highlighted names are in; hover or long-press a name for when.</p><div class="grid">' + cards + '</div>';
   }
@@ -447,6 +450,7 @@
     'reopen': function (el) { Store.reopenSubmission(el.getAttribute('data-id')).then(function (ok) { if (ok) flash('Back in “To review”. Its points were removed.'); }); },
     'clear-team': function (el) { ui.confirm = null; Store.resetTeam(el.getAttribute('data-id')).then(function () { flash('Team name and photo cleared.'); }); },
     'race-order': function (el) { ui.raceLow[el.getAttribute('data-id')] = el.getAttribute('data-low') === '1'; render(); },
+    'hide-feed': function (el) { ui.confirm = null; Store.hideFromFeed(el.getAttribute('data-id')).then(function (ok) { if (ok) flash('Hidden from the feed. Players no longer see that card.'); }); },
     'podium-undo': function (el) { ui.confirm = null; Store.undoPodium(el.getAttribute('data-id')).then(function (ok) { if (ok) flash('Podium taken back. You can give it again.'); }); },
     'podium': function (el) { el.disabled = true; Store.awardPodium(el.getAttribute('data-id')).then(function () { flash('Podium awarded.'); }); },
     'remove-line': function (el) { ui.confirm = null; Store.removeLedger(el.getAttribute('data-id')); },

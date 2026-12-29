@@ -490,6 +490,18 @@
         .sort(newestFirst).map(decorate);
     },
     feed: function () { return this.posts(null); },
+    // one card per room for its current name and photo, dated by the latest change (unless organisers hid it)
+    roomCards: function () {
+      var ms = function (x) { return x ? new Date(x).getTime() : 0; };
+      return state.teams.map(function (t) {
+        var n = t.name ? ms(t.nameAt) : 0, a = t.avatar ? ms(t.avatarAt) : 0, last = Math.max(n, a);
+        if (!last || ms(t.hiddenAt) >= last) return null;
+        return { team: t, at: new Date(last).toISOString(), what: a > n ? 'photo' : 'name' };
+      }).filter(Boolean).sort(newestFirst);
+    },
+    hideFromFeed: function (teamId) {
+      return backend.adminUpdateTeam(teamId, { feed_hidden_at: new Date().toISOString() }).then(function () { return true; }, fail('Could not hide the card'));
+    },
     photo: function (id) { return photos[id] || null; },
     loadPhoto: loadPhoto,
     hydratePhotos: hydratePhotos,
@@ -722,7 +734,12 @@
       },
       adminUpdateTeam: function (teamId, patch) { return this.updateTeam(teamId, patch); },
       updateTeam: function (teamId, patch) {
-        var t = byId(st.teams, teamId); for (var k in patch) t[k] = patch[k];
+        var t = byId(st.teams, teamId), now = new Date().toISOString();
+        for (var k in patch) {
+          if (k === 'feed_hidden_at') { t.hiddenAt = patch[k]; continue; }
+          if (k === 'name' || k === 'avatar') t[k + 'At'] = patch[k] ? now : null;   // like the database's change stamp
+          t[k] = patch[k];
+        }
         return commit('teams');
       },
       submit: function (tmp, photo) {

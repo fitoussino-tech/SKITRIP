@@ -372,13 +372,30 @@
     });
   }
 
+  // a room's new name or team photo
+  function roomCard(c) {
+    var t = c.team, name = Store.displayName(t);
+    var line = c.what === 'name'
+      ? '<b>' + esc(t.room) + '</b> is now called <i>' + esc(t.name) + '</i>'
+      : '<b>' + esc(name) + '</b> has a new team photo';
+    return '<article class="post room-post" data-act="team-info" data-id="' + t.id + '"><header class="post-head">' + face(t) +
+      '<span class="post-meta">' + line + '</span></header>' +
+      (t.avatar ? '<img class="post-img loaded" alt="' + esc(name) + ' team photo" src="' + t.avatar + '">'
+        : '<div class="room-post-name" style="background:' + t.color + '">' + esc(t.name) + '</div>') + '</article>';
+  }
   function viewFeed() {
-    var posts = Store.feed();
-    if (!posts.length) {
+    var posts = Store.feed(), rooms = Store.roomCards();
+    if (!posts.length && !rooms.length) {
       return '<section><h2>Feed <span>validated moments</span></h2>' + roomsStrip(null) +
-        '<article class="card quiet"><h3>Nothing here yet</h3><p>Approved proofs land here, newest first. Send one from Today or from your bingo card.</p></article></section>';
+        '<article class="card quiet"><h3>Nothing here yet</h3><p>' + (Store.phase() === 'before'
+          ? 'New room names and team photos show up here. From Monday, approved proofs too.'
+          : 'Approved proofs land here, newest first. Send one from Today or from your bingo card.') + '</p></article></section>';
     }
-    var items = posts.map(function (p) {
+    var all = posts.map(function (p) { return { at: p.at, post: p }; }).concat(rooms.map(function (c) { return { at: c.at, room: c }; }))
+      .sort(function (a, b) { return new Date(b.at) - new Date(a.at); });
+    var items = all.map(function (x) {
+      if (x.room) return roomCard(x.room);
+      var p = x.post;
       var name = Store.displayName(p.team);
       var head = '<header class="post-head" data-act="team-info" data-id="' + p.team.id + '">' +
         face(p.team) +

@@ -76,13 +76,14 @@
       teams: function () {
         var codes = ctx.state.admin.status === 'in'
           ? db.rpc('room_codes').then(data).catch(function () { return []; }) : Promise.resolve([]);
-        return Promise.all([db.from('teams').select('id, room, members, name, color, avatar').then(data), codes]).then(function (res) {
+        return Promise.all([db.from('teams').select('id, room, members, name, color, avatar, name_at, avatar_at, feed_hidden_at').then(data), codes]).then(function (res) {
           var code = {}; (res[1] || []).forEach(function (r) { code[r.team_id] = r.code; });
           var rows = res[0].slice().sort(function (a, b) { return (+String(a.id).replace(/\D/g, '') || 0) - (+String(b.id).replace(/\D/g, '') || 0); });
           return { teams: rows.map(function (r, i) {
             return { id: r.id, code: code[r.id] || '', room: text(r.room, 40),
               members: Array.isArray(r.members) ? r.members.map(function (m) { return text(m, 60); }) : [],
-              name: r.name ? text(r.name, 40) : null, color: safeColor(r.color) || SEED.palette[i % SEED.palette.length], avatar: safePhoto(r.avatar) };
+              name: r.name ? text(r.name, 40) : null, color: safeColor(r.color) || SEED.palette[i % SEED.palette.length], avatar: safePhoto(r.avatar),
+              nameAt: r.name_at || null, avatarAt: r.avatar_at || null, hiddenAt: r.feed_hidden_at || null };
           }) };
         });
       },
